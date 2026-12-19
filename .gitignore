@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+*.FCBak
+out/run_log.txt
