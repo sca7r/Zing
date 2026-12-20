@@ -17,7 +17,7 @@
     <geom name="floor" type="plane" size="5 5 0.1" material="grid" friction="1 0.005 0.0001"/>
     <body name="base" pos="0 0 0.4245">
       <freejoint name="root"/>
-      <inertial pos="0.00240 0.00006 -0.14426" mass="2.5764" fullinertia="1.207776e-01 7.003555e-02 5.330154e-02 -9.747865e-05 -8.794524e-04 -2.798822e-05"/>
+      <inertial pos="0.00269 0.00007 -0.15608" mass="2.2784" fullinertia="1.098692e-01 6.438635e-02 4.767824e-02 -9.746824e-05 -9.419133e-04 -3.002862e-05"/>
       <geom type="mesh" mesh="base" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="1" rgba="0.92 0.92 0.9 1"/>
       <geom type="box" size="0.0540 0.1050 0.0540" rgba="0 0 0 0"/>
       <geom type="capsule" fromto="0.00000 0.15750 0.00000 0.00000 0.15750 -0.33000" size="0.036" rgba="0 0 0 0"/>

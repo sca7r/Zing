@@ -21,12 +21,12 @@ height at q=45: 699 (target ~700)
 floating parts (touch nothing): none PASS
 
 MASS (g)
-  DrumUpper           188  (solid)
-  DrumLower           190  (solid)
+  DrumUpper           142  (solid)
+  DrumLower           144  (solid)
   SwingPinion_L         8  (solid)
   SwingPinion_R         8  (solid)
-  LegClamp_L          100  (solid)
-  LegClamp_R          100  (solid)
+  LegClamp_L           34
+  LegClamp_R           34
   WheelMount_L         29
   WheelMount_R         29
   Tread_L              60  (solid)
@@ -62,5 +62,5 @@ MASS (g)
   CliffMount_L          1
   CliffMount_R          1
 cables modelled: 15 runs
-printed 1737 | aluminium 527 | steel 199 | bought 2159
-TOTAL 4622 g  (< 4400) FAIL
+printed 1512 | aluminium 455 | steel 199 | bought 2159
+TOTAL 4325 g  (< 4400) PASS

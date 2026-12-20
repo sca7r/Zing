@@ -4,7 +4,11 @@ import FreeCAD as App, Part, math, os
 from FreeCAD import Vector as V, Placement as Pl, Rotation as R
 
 ROBOT = globals().get("ROBOT", "zing")   # "zing" = tongue arms, "ming" = socket arms (ming_design.FCMacro sets it); same body
-OUT = r"D:\Projects\zing"; FC = os.path.join(OUT, ROBOT + ".FCStd")
+WIN = os.name == "nt"                    # Windows: one flat folder D:\Projects\zing. Linux VM: repos ~/dev/src/{zing,ming} (cad/ out/ sim/ beso/)
+SRC = r"D:\Projects" if WIN else os.path.expanduser("~/dev/src")
+ROOT = os.path.join(SRC, "zing") if WIN else os.path.join(SRC, ROBOT)
+OUT = ROOT if WIN else os.path.join(ROOT, "out"); FC = os.path.join(OUT, ROBOT + ".FCStd")
+BESO_JSON = os.path.join(SRC, "zing", *([] if WIN else ["beso"]), "zing_beso.json")
 os.makedirs(OUT, exist_ok=True)
 # ---------- params (step-1 values kept; new ones appended if missing) ----------
 NEW = [
@@ -13,7 +17,7 @@ NEW = [
  ("gear_m",1.5,""),("gear_z",36,""),("pinion_z",18,""),("gear_y0",106,""),("gear_w",12,""),
  ("plate_y0",120,""),("plate_t",8,""),("brg_od",42,"6806"),
  ("clamp_y0",140,""),("clamp_y1",175,""),("clamp_z0",-80,"socket bottom"),("clamp_depth",40,"min leg insertion"),
- ("leg_cy",157.5,""),("leg_sq",25,""),("leg_wall",2,""),("hip_to_axle",370,""),
+ ("leg_cy",157.5,""),("leg_sq",25,""),("leg_wall",1.5,"25x25x1.5 6063 tube"),("hip_to_axle",370,""),
  ("wheel_d",100,"ASSUMED"),("wheel_w",45,"ASSUMED"),("wheel_y0",175,""),
  ("servo_l",45.22,""),("servo_w",24.72,""),("servo_h",35,"ASSUMED"),("servo_shaft_end",10,"ASSUMED"),("swing_servo_x",-40.5,""),
  ("rod_d",8,""),("rod_len",250,""),("rod_x",87,""),("rod_z",28,""),("lm_d",15,""),("lm_l",24,""),
@@ -62,13 +66,14 @@ NEW = [
  # grip: TPU 95A tread sleeve stretched over the DDSM115 tyre; TPU 85A knurled skin on the arm pads
  ("tread_base",2,"sleeve wall over the stock tyre"),("tread_lug",2.5,"lug height"),("tread_n",24,"lugs per row, 2 staggered rows"),
  ("pad_skin",2,"knurled TPU skin, part of pad_foam stack"),
+ ("drum_side_wall",2,"drum shell sides; end walls keep drum_wall (servo mounts)"),
 ]
 # keep any values already edited in an earlier Params sheet, then rebuild from a clean document
 oldvals = {}
 for nm in ("zing", "evobot"):
     d = App.listDocuments().get(nm)
     if d is None:
-        f = os.path.join(r"D:\Projects", nm, nm + ".FCStd")
+        f = os.path.join(SRC, nm, *([] if WIN else ["out"]), nm + ".FCStd")
         if os.path.exists(f): d = App.openDocument(f)
     if d is None: continue
     sp = d.getObject("Params")
@@ -77,6 +82,7 @@ for nm in ("zing", "evobot"):
             try: oldvals.setdefault(n, float(getattr(sp, n)))
             except Exception: pass
     App.closeDocument(d.Name)
+if oldvals.get("leg_wall") == 2: oldvals["leg_wall"] = 1.5      # weight pass (Dec 2026): 25x25x1.5 6063 tube
 doc = App.newDocument(ROBOT)
 sh = doc.addObject("Spreadsheet::Sheet", "Params")
 sh.set("A1","name"); sh.set("B1","value"); sh.set("C1","note")
@@ -159,7 +165,7 @@ for y, zs in ((157.5,-1),(-157.5,-1),(22,-1),(-22,-1),(150,1),(-150,1),(132,1),(
 for y_ in (-40, 40): tube = tube.cut(cylZ(1.7, -20, 20, 0, y_))   # M3 through-holes for the tray + battery cradle
 add("HipTube", tube, ALU, "base")
 
-da, drc = P("drum_half_w"), P("drum_corner_r"); ia = da - dw
+da, drc = P("drum_half_w"), P("drum_corner_r"); dsw = P("drum_side_wall"); ia = da - dsw
 def rsq(h, rc, n=16):
     pts = []
     for cx, cz, a0 in ((h-rc,h-rc,0),(-(h-rc),h-rc,90),(-(h-rc),-(h-rc),180),(h-rc,-(h-rc),270)):
@@ -178,16 +184,16 @@ def rsq_solid(h, rc, y0, y1):
     return Part.Face(Part.Wire([e.toShape() for e in E])).extrude(V(0, y1-y0, 0))
 def slotX(x0, x1, yc, zc, ln, ht):   # rounded slot, long in Y, depth along X
     return boxs(x0, x1, yc-ln/2+ht/2, yc+ln/2-ht/2, zc-ht/2, zc+ht/2).fuse(cylX(ht/2, x0, x1, yc-ln/2+ht/2, zc)).fuse(cylX(ht/2, x0, x1, yc+ln/2-ht/2, zc))
-drum = rsq_solid(da, drc, -dh, dh).cut(rsq_solid(ia, drc-dw, -dh+dw, dh-dw))
+drum = rsq_solid(da, drc, -dh, dh).cut(rsq_solid(ia, drc-dsw, -dh+dw, dh-dw))
 cy, cw, crr = P("collar_y"), P("collar_w"), P("collar_r")
 for s_ in (1, -1):
     drum = drum.fuse(boxs(-5,5, s_*cy-cw/2, s_*cy+cw/2, -ia-.5, ia+.5).fuse(cylY(crr, s_*cy-cw/2, s_*cy+cw/2)))
     drum = drum.cut(cylZ(1.7,-da-1,da+1,0,s_*cy)).cut(cylZ(3.3,ia-.5,da+1,0,s_*cy)).cut(cylZ(3.3,-da-1,-ia+.5,0,s_*cy))
 drum = drum.cut(cylY(tod/2+.15,-dh-1,dh+1)).cut(cylY(6,-dh-1,dh+1,ssx,ssz))
 drum = drum.cut(cylY(2.5, dh-dw-1, dh+1, P("hall_r"), 0))            # hall sensor cable grommet
-drum = drum.cut(boxs(-da-2,-da+1.5,-32,32,-14,14))                       # rear recess panel
+drum = drum.cut(boxs(-da-2,-da+1.0,-32,32,-14,14))                       # rear recess panel
 for y in (-20, 0, 20): drum = drum.cut(boxs(-da-2, -ia+1, y-5, y+5, -4, 4))   # switch / USB / fuse+XT30
-for y in (-38, 38): drum = drum.cut(slotX(da-1.5, da+2, y, 6, 26, 12))  # LED "eyes" recesses
+for y in (-38, 38): drum = drum.cut(slotX(da-1.0, da+2, y, 6, 26, 12))  # LED "eyes" recesses
 for s_ in (1, -1):
     for z_ in (-45, 45): drum = drum.cut(cylY(1.7, s_*dh-6 if s_ > 0 else -dh-1, dh+1 if s_ > 0 else -dh+6, 0, z_))
 add("DrumUpper", drum.common(boxs(-90,90,-120,120,.25,90)), SHELL, "base", True, True)
@@ -207,7 +213,12 @@ cl = cl.cut(cylY(tod/2+.15, cy0i-1, cy1i+1))
 cl = cl.cut(boxs(-lsq/2-.3, lsq/2+.3, lcy-lsq/2-.3, lcy+lsq/2+.3, cz0-1, cz0+sd))
 for z in (0, cz0+12, cz0+30): cl = cl.cut(cylX(1.7, -40, 40, lcy, z))
 cl = cl.cut(cylZ(3, 0, 40, 0, 150)).cut(cylZ(5, cz0+sd-1, 0, 0, lcy))   # cable passage leg -> tube
-add("LegClamp_L", cl, ORANGE, "base", True, True); add("LegClamp_R", mirY(cl), ORANGE, "base", True, True)
+import json
+BJ = json.load(open(BESO_JSON)) if os.path.exists(BESO_JSON) else {}
+for hp in BJ.get("leg_clamp", []):                       # BESO windows (beso/run_clamp.py): peak 5 MPa at 2x loads, so also printed 5 walls + 40% infill
+    try: cl = cl.cut(prof_XZ([tuple(p) for p in hp], cy0i-1, cy1i+1))
+    except Exception as ex: App.Console.PrintWarning(f"clamp pocket skipped: {ex}\n")
+add("LegClamp_L", cl, ORANGE, "base", True); add("LegClamp_R", mirY(cl), ORANGE, "base", True)
 
 legtop, legbot = cz0+sd, -axle+20
 leg = boxs(-lsq/2, lsq/2, lcy-lsq/2, lcy+lsq/2, legbot, legtop).cut(
@@ -281,7 +292,7 @@ add("BatteryCradle", crad, ORANGE, "base", True)
 plate = prof_XZ(hull(circ(0,0,P("plate_r_hub")) + circ(rx,rz,P("plate_lobe_r")) + circ(rx,-rz,P("plate_lobe_r"))), py0, py0+pt)
 plate = plate.cut(cylY(P("brg_od")/2, py0-1, py0+pt+1))
 for z in (rz, -rz): plate = plate.cut(cylY(rd/2+.1, py0-1, py0+6, rx, z))
-bj = os.path.join(OUT, "zing_beso.json")                     # BESO pockets (run_plate.py)
+bj = BESO_JSON                                                # BESO pockets (beso/run_plate.py)
 if os.path.exists(bj):
     import json
     for hp in json.load(open(bj)).get("yoke_plate", []):
@@ -372,7 +383,7 @@ place_arms(P("pad_w"))
 
 # ================= SENSORS + WIRING =================
 GREY, WHITE, YEL = (.35,.35,.38), (.95,.95,.95), (.95,.8,.1)
-for y in (-38, 38): add(f"EyeLED_{'L' if y > 0 else 'R'}", slotX(da-1.5, da-.3, y, 6, 25, 11), WHITE, "base")
+for y in (-38, 38): add(f"EyeLED_{'L' if y > 0 else 'R'}", slotX(da-1.0, da-.3, y, 6, 25, 11), WHITE, "base")
 # cameras inside the left fairing head: one forward, one rear, behind flush windows
 ct = P("cam_tilt")
 camF = boxs(33, 42, lcy-P("cam_w")/2, lcy+P("cam_w")/2, zc-P("cam_h")/2, zc+P("cam_h")/2).fuse(cylX(5, 42, 46.5, lcy, zc))
@@ -487,7 +498,7 @@ for w in (P("pad_w_min"), P("pad_w_max")):
     out(f"yoke between plates min radius (pad {w:g}): {d:.1f} >=75 {ok(d >= 75)}")
 CONT = ["SwingServo_L","SwingServo_R","Battery","BatteryStrap","IMU","ESP32","ServoDriver","Buck","RS485"]
 CONT += ["SBC_Cams"]
-bad = [n for n in CONT for v in OBJ[n].Shape.Vertexes if not in_rsq(v.X, v.Z, ia-1, drc-dw-1)]
+bad = [n for n in CONT for v in OBJ[n].Shape.Vertexes if not in_rsq(v.X, v.Z, ia-1, drc-dsw-1)]
 rmax = max(math.hypot(v.X, v.Z) for n in CONT for v in OBJ[n].Shape.Vertexes)
 out(f"drum contents inside rounded-square inner wall (1 mm margin): {ok(not bad)} {sorted(set(bad))}; furthest corner r={rmax:.1f}")
 out(f"drum outer corner radius {(da-drc)*math.sqrt(2)+drc:.2f} <= 70 {ok((da-drc)*math.sqrt(2)+drc <= 70)}")
@@ -562,7 +573,7 @@ if App.GuiUp:
 # ================= SIM EXPORT: meshes per link, links.csv, MuJoCo model =================
 import numpy as np, Mesh
 SUF = "" if ROBOT == "zing" else "_" + ROBOT      # keep Zing's existing sim paths
-SIM = os.path.join(OUT, "sim"); MD = os.path.join(SIM, "meshes" + SUF); os.makedirs(MD, exist_ok=True)
+SIM = os.path.join(ROOT, "sim"); MD = os.path.join(SIM, "meshes" + SUF); os.makedirs(MD, exist_ok=True)
 for n in MOV: OBJ[n].Placement = Pl()
 wo = P("pad_w_max"); place_arms(wo)                      # model pose: arms forward, pads open (slide = 0)
 doc.recompute()
