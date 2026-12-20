@@ -3,10 +3,8 @@
 import FreeCAD as App, Part, math, os
 from FreeCAD import Vector as V, Placement as Pl, Rotation as R
 
-# repo layout: cad/ (this macro), beso/, sim/ (MuJoCo export), out/ (report, renders, FCStd)
-_here = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.path.join(os.getcwd(), "cad")
-REPO = os.environ.get("ZING_REPO") or os.path.dirname(_here)
-OUT = os.path.join(REPO, "out"); FC = os.path.join(OUT, "zing.FCStd")
+ROBOT = globals().get("ROBOT", "zing")   # "zing" = tongue arms, "ming" = socket arms (ming_design.FCMacro sets it); same body
+OUT = r"D:\Projects\zing"; FC = os.path.join(OUT, ROBOT + ".FCStd")
 os.makedirs(OUT, exist_ok=True)
 # ---------- params (step-1 values kept; new ones appended if missing) ----------
 NEW = [
@@ -55,13 +53,22 @@ NEW = [
  ("hall_r",50,"home sensor radius on left end wall"),
  ("cable_r",2.5,"harness radius"),
  ("shell_t",1.6,"printed shell wall (4 perimeters)"),("fair_t",1.2,"leg fairing + yoke cap wall (3 perimeters, cosmetic)"),("plate_lobe_r",18,"yoke plate rod lobe (carries bridges)"),("m_wiring",60,"g ASSUMED"),("m_sensors",35,"g ASSUMED cams+ToF+SBC+hall"),
+ # Zing-Ming squeeze bayonet: Zing tongue (alu bar + steel cross pin) into Ming socket; Ming's squeeze slides the socket to hook the pin
+ ("lock_j",356,"lock face X from hip (hips 2*lock_j apart when joined)"),("lock_len",25,"tongue protrusion past lock face"),
+ ("lock_r",10,"tongue half-height + tip radius"),("lock_t",6,"tongue plate thickness (6061 bar)"),("lock_pin_d",4,"steel dowel"),
+ ("lock_hook",4,"pin stick-out = hook"),("lock_slide",6,"Ming squeeze travel to lock (>= hook)"),("lock_off",3,"tongue axis outboard of beam centre"),
+ ("lock_lip",6,"socket lip thickness X"),("lock_clr",0.3,""),("lock_wall",3.5,"socket wall"),("lock_funnel",3,"mouth chamfer = capture"),
+ ("lock_w",60,"pad width when locked (Ming docks at lock_w+lock_slide)"),
+ # grip: TPU 95A tread sleeve stretched over the DDSM115 tyre; TPU 85A knurled skin on the arm pads
+ ("tread_base",2,"sleeve wall over the stock tyre"),("tread_lug",2.5,"lug height"),("tread_n",24,"lugs per row, 2 staggered rows"),
+ ("pad_skin",2,"knurled TPU skin, part of pad_foam stack"),
 ]
 # keep any values already edited in an earlier Params sheet, then rebuild from a clean document
 oldvals = {}
 for nm in ("zing", "evobot"):
     d = App.listDocuments().get(nm)
     if d is None:
-        f = FC if nm == "zing" else ""
+        f = os.path.join(r"D:\Projects", nm, nm + ".FCStd")
         if os.path.exists(f): d = App.openDocument(f)
     if d is None: continue
     sp = d.getObject("Params")
@@ -70,7 +77,7 @@ for nm in ("zing", "evobot"):
             try: oldvals.setdefault(n, float(getattr(sp, n)))
             except Exception: pass
     App.closeDocument(d.Name)
-doc = App.newDocument("zing")
+doc = App.newDocument(ROBOT)
 sh = doc.addObject("Spreadsheet::Sheet", "Params")
 sh.set("A1","name"); sh.set("B1","value"); sh.set("C1","note")
 ADDR = {}
@@ -139,12 +146,17 @@ ssx, ssz = P("gear_cd")*math.cos(math.radians(phi)), P("gear_cd")*math.sin(math.
 rx, rz, rd = P("rod_x"), P("rod_z"), P("rod_d")
 bx1, sqx0, sqw = P("bracket_x1"), P("sq_pinion_x0"), P("sq_pinion_w")
 pdist, pdia, ppl, pfo = P("arm_pad_dist"), P("pad_d"), P("pad_plate"), P("pad_foam")
-skd, skr, bw, wall = P("skid_dist"), P("skid_r"), P("beam_w"), P("beam_wall")
+bw, wall = P("beam_w"), P("beam_wall")
+J, lt, lr = P("lock_j"), P("lock_len"), P("lock_r")
+skd, skr = J - lr, lr                                    # beam now ends at the lock face (was skid_dist/skid_r)
+tip = J + lt - lr if ROBOT == "zing" else J - lr         # outermost foot/skid centre: tongue tip or socket face
 
 # ================= BASE =================
 tube = cylY(tod/2,-tl/2,tl/2).cut(cylY(tod/2-tw,-tl/2-1,tl/2+1))
 for y, zs in ((157.5,-1),(-157.5,-1),(22,-1),(-22,-1),(150,1),(-150,1),(132,1),(22,1)):
-    tube = tube.cut(cylZ(3, 0, zs*20, 0, y) if zs > 0 else cylZ(3, -20, 0, 0, y))
+    r_ = 5 if (abs(y) in (157.5, 22) and zs < 0) else 3    # bottom cable holes carry wheel + cliff cables
+    tube = tube.cut(cylZ(r_, 0, zs*20, 0, y) if zs > 0 else cylZ(r_, -20, 0, 0, y))
+for y_ in (-40, 40): tube = tube.cut(cylZ(1.7, -20, 20, 0, y_))   # M3 through-holes for the tray + battery cradle
 add("HipTube", tube, ALU, "base")
 
 da, drc = P("drum_half_w"), P("drum_corner_r"); ia = da - dw
@@ -172,6 +184,7 @@ for s_ in (1, -1):
     drum = drum.fuse(boxs(-5,5, s_*cy-cw/2, s_*cy+cw/2, -ia-.5, ia+.5).fuse(cylY(crr, s_*cy-cw/2, s_*cy+cw/2)))
     drum = drum.cut(cylZ(1.7,-da-1,da+1,0,s_*cy)).cut(cylZ(3.3,ia-.5,da+1,0,s_*cy)).cut(cylZ(3.3,-da-1,-ia+.5,0,s_*cy))
 drum = drum.cut(cylY(tod/2+.15,-dh-1,dh+1)).cut(cylY(6,-dh-1,dh+1,ssx,ssz))
+drum = drum.cut(cylY(2.5, dh-dw-1, dh+1, P("hall_r"), 0))            # hall sensor cable grommet
 drum = drum.cut(boxs(-da-2,-da+1.5,-32,32,-14,14))                       # rear recess panel
 for y in (-20, 0, 20): drum = drum.cut(boxs(-da-2, -ia+1, y-5, y+5, -4, 4))   # switch / USB / fuse+XT30
 for y in (-38, 38): drum = drum.cut(slotX(da-1.5, da+2, y, 6, 26, 12))  # LED "eyes" recesses
@@ -193,13 +206,13 @@ cl = cylY(P("clamp_r"), cy0i, cy1i).fuse(sock)
 cl = cl.cut(cylY(tod/2+.15, cy0i-1, cy1i+1))
 cl = cl.cut(boxs(-lsq/2-.3, lsq/2+.3, lcy-lsq/2-.3, lcy+lsq/2+.3, cz0-1, cz0+sd))
 for z in (0, cz0+12, cz0+30): cl = cl.cut(cylX(1.7, -40, 40, lcy, z))
-cl = cl.cut(cylZ(3, 0, 40, 0, 150))
+cl = cl.cut(cylZ(3, 0, 40, 0, 150)).cut(cylZ(5, cz0+sd-1, 0, 0, lcy))   # cable passage leg -> tube
 add("LegClamp_L", cl, ORANGE, "base", True, True); add("LegClamp_R", mirY(cl), ORANGE, "base", True, True)
 
 legtop, legbot = cz0+sd, -axle+20
 leg = boxs(-lsq/2, lsq/2, lcy-lsq/2, lcy+lsq/2, legbot, legtop).cut(
       boxs(-lsq/2+lw, lsq/2-lw, lcy-lsq/2+lw, lcy+lsq/2-lw, legbot-1, legtop+1))
-leg = leg.cut(cylY(3, lcy, lcy+20, 0, -340))
+leg = leg.cut(cylY(3, lcy, lcy+20, 0, -340)).cut(cylX(4, 0, 40, lcy, -325))   # wheel cable, cliff ToF cable
 add("Leg_L", leg, ALU, "base"); add("Leg_R", mirY(leg), ALU, "base")
 
 mpr, mpt, bd, bf = P("mount_plate_r"), P("mount_plate_t"), P("boss_d"), P("boss_flat")
@@ -208,7 +221,7 @@ wm = wm.fuse(cylY(mpr, cy1i-mpt, cy1i, 0, -axle))
 wm = wm.cut(boxs(-lsq/2-.3, lsq/2+.3, lcy-lsq/2-.3, lcy+lsq/2+.3, legbot-2, -axle+61))
 dflat = math.sqrt(max((bd/2)**2 - (bf/2)**2, 0))
 dhole = cylY(bd/2+.15, cy1i-mpt-1, cy1i+1, 0, -axle).common(boxs(-20, 20, cy1i-mpt-2, cy1i+2, -axle-20, -axle+dflat))
-wm = wm.cut(dhole).cut(cylY(3, lcy, cy1i+1, 0, -340))
+wm = wm.cut(dhole).cut(cylY(3, lcy, cy1i+1, 0, -340)).cut(cylX(4, 0, 40, lcy, -325))
 for z in (legbot+10, legbot+28): wm = wm.cut(cylX(1.7, -40, 40, lcy, z))
 add("WheelMount_L", wm, ORANGE, "base", True); add("WheelMount_R", mirY(wm), ORANGE, "base", True)
 
@@ -216,13 +229,22 @@ wy0, ww, wd, tt = P("wheel_y0"), P("wheel_w"), P("wheel_d"), P("tire_t")
 hub = cylY(wd/2-tt, wy0, wy0+ww, 0, -axle)
 tire = fil(cylY(wd/2, wy0, wy0+ww, 0, -axle).cut(cylY(wd/2-tt, wy0-1, wy0+ww+1, 0, -axle)), 4)
 w_l = hub.fuse(tire)
+tb, tlg, tn = P("tread_base"), P("tread_lug"), int(P("tread_n"))
+r_c = wd/2 + tb + tlg                                         # ground-contact radius with the sleeve
+tread = cylY(wd/2+tb, wy0, wy0+ww, 0, -axle).cut(cylY(wd/2-.01, wy0-1, wy0+ww+1, 0, -axle))
+lugs = []
+for i in range(tn):                                           # staggered blocks, 3 mm gaps for water/dirt; 2 rows offset half a pitch
+    for row, (ya, yb) in enumerate(((wy0+2, wy0+ww/2-1.5), (wy0+ww/2+1.5, wy0+ww-2))):
+        lug = boxs(-4, 4, ya, yb, -axle+wd/2+tb-.5, -axle+r_c); lug.rotate(V(0,0,-axle), V(0,1,0), (i+row/2)*360/tn); lugs.append(lug)
+tread = tread.fuse(lugs)
 add("Wheel_L", w_l, BLACK, "wheel_L"); add("Wheel_R", mirY(w_l), BLACK, "wheel_R")
+add("Tread_L", tread, CHAR, "wheel_L", True, True); add("Tread_R", mirY(tread), CHAR, "wheel_R", True, True)
 
 # leg fairings: one-piece shells that hide tube, clamp, mount, cables (evoBOT-like clean legs)
 def fprof(o): return hull(circ(-24,18,24-o) + circ(24,18,24-o) + circ(0,0,40-o) + circ(0,-axle,36-o))
 fair = prof_XZ(fprof(0), cy0, cy1).cut(prof_XZ(fprof(ft), cy0+ft, cy1-ft))
 fair = fair.cut(cylY(tod/2+.2, cy0-1, cy1+1)).cut(cylY(bd/2+.5, cy1-ft-1, cy1+1, 0, -axle))
-fair = fair.cut(boxs(30, 45, lcy-P("tof_w")/2-.5, lcy+P("tof_w")/2+.5, -axle+27, -axle+29+P("tof_l")))   # cliff ToF window
+fair = fair.cut(boxs(30, 45, lcy-4, lcy+4, -axle+28+P("tof_l")/2-4, -axle+28+P("tof_l")/2+4))   # cliff ToF aperture (board bonds around it)
 zc = 18; cd_ = P("cam_d")
 fair_L = fair
 win = lambda x0_, x1_: boxs(x0_, x1_, lcy-P("cam_w")/2-.3, lcy+P("cam_w")/2+.3, zc-P("cam_h")/2-4, zc+P("cam_h")/2+2)
@@ -241,14 +263,25 @@ add("IMU", boxs(-P("imu_w")/2, P("imu_w")/2, -P("imu_l")/2, P("imu_l")/2, z0, z0
 add("ESP32", boxs(-P("esp_l")/2, P("esp_l")/2, -P("imu_l")/2-3-P("esp_w"), -P("imu_l")/2-3, z0, z0+P("esp_h")), PCB, "base")
 add("ServoDriver", boxs(-P("drv_w")/2, P("drv_w")/2, P("imu_l")/2+3, P("imu_l")/2+3+P("drv_l"), z0, z0+P("drv_h")), PCB, "base")
 add("SBC_Cams", boxs(-P("sbc_l")/2, P("sbc_l")/2, -P("imu_l")/2-3-P("sbc_w")-1, -P("imu_l")/2-4, z0+P("esp_h")+4, z0+P("esp_h")+4+P("sbc_h")), PCB, "base")
-add("Buck", boxs(20, 20+P("buck_w"), -P("buck_l"), 0, -40, -40+P("buck_h")), PCB, "base")
-add("RS485", boxs(20, 20+P("rs_w"), 5, 5+P("rs_l"), -35, -35+P("rs_h")), PCB, "base")
+add("Buck", boxs(21.5, 21.5+P("buck_w"), -P("buck_l"), 0, -40, -40+P("buck_h")), PCB, "base")
+add("RS485", boxs(21.5, 21.5+P("rs_w"), 5, 5+P("rs_l"), -35, -35+P("rs_h")), PCB, "base")
+# mounts: boards sit on a saddle tray on top of the hip tube, battery + buck/RS485 hang from a cradle under it (M3 into the tube's y=+-22 holes)
+tray = boxs(-34, 34, -48, 60, 10, z0).cut(cylY(tod/2+.15, -49, 61)).cut(cylZ(4, 5, z0+1, 0, 22))   # slot for the camera cable exit
+for y_ in (-40, 40): tray = tray.cut(cylZ(1.7, 5, z0+1, 0, y_))
+for x_ in (-31, 31):
+    for y_ in (-44, -19): tray = tray.fuse(cylZ(2.5, z0, z0+P("esp_h")+4, x_, y_))     # SBC standoffs over the ESP32
+add("ElecTray", tray, ORANGE, "base", True)
+crad = boxs(-P("bat_w")/2-3.5, P("bat_w")/2+3.5, -P("bat_l")/2-3, P("bat_l")/2+3, -z0, -10).fuse(boxs(19.5, 21.5, -48, 52, -42, -z0))
+crad = crad.cut(cylY(tod/2+.15, -61, 61))
+for y_ in (-40, 40): crad = crad.cut(cylZ(1.7, -z0-1, -5, 0, y_))
+for y_ in (-22, 22): crad = crad.cut(cylZ(6, -z0-1, -5, 0, y_))   # wheel + cliff cable exits
+add("BatteryCradle", crad, ORANGE, "base", True)
 
 # ================= YOKE =================
 plate = prof_XZ(hull(circ(0,0,P("plate_r_hub")) + circ(rx,rz,P("plate_lobe_r")) + circ(rx,-rz,P("plate_lobe_r"))), py0, py0+pt)
 plate = plate.cut(cylY(P("brg_od")/2, py0-1, py0+pt+1))
 for z in (rz, -rz): plate = plate.cut(cylY(rd/2+.1, py0-1, py0+6, rx, z))
-bj = os.path.join(REPO, "beso", "zing_beso.json")                     # BESO pockets (run_plate.py)
+bj = os.path.join(OUT, "zing_beso.json")                     # BESO pockets (run_plate.py)
 if os.path.exists(bj):
     import json
     for hp in json.load(open(bj)).get("yoke_plate", []):
@@ -270,9 +303,15 @@ for z in (rz, -rz): br = br.cut(cylY(rd/2+.1, -40, 40, rx, z))
 add("CentreBracket", br, ORANGE, "yoke", True)
 add("SqueezeServo", fil(boxs(bx1, bx1+shh, -sw_/2, sw_/2, -sl/2, sl/2), 2), BLACK, "yoke")
 add("SqueezePinion", prof_YZ(gear_pts(24, 1), sqx0, sqx0+sqw).cut(cylX(2.5, sqx0-1, sqx0+sqw+1)), ORANGE, "yoke", True, True)
+# forward ToF between the arms (box presence/distance, docking approach); grip contact comes from the squeeze servo's load reading.
+# Nothing on the sliding arms is wired. Mount hangs off the bracket under the squeeze servo, below the lower rack.
+tz = -32.0                                                   # ToF centre: mount spans z -42 (on the lower yoke bridge) to the servo underside
+mnt = boxs(bx1, sqx0+1.5, -8, 8, tz-10, -sl/2).cut(cylX(2, bx1-1, sqx0+2, 0, tz))   # cable groove
+add("ToFMount", mnt, ORANGE, "yoke", True)
+add("FrontToF", boxs(sqx0+1.5, sqx0+4, -P("tof_w")/2, P("tof_w")/2, tz-P("tof_l")/2, tz+P("tof_l")/2), PCB, "yoke")
 
 # ================= ARMS (built left, mirrored right) =================
-def build_arm(w):
+def build_arm(w, robot=ROBOT):
     bi = w + ppl + pfo; bc = bi + bw/2
     c = prof_XZ(hull(circ(rx,rz,P("carr_r")) + circ(rx,-rz,P("carr_r")) + [(P("arm_x0"),rz+11),(P("arm_x0"),-rz-11)]), bc-P("carr_w")/2, bc+P("carr_w")/2)
     for z in (rz, -rz): c = c.cut(cylY(P("lm_d")/2, bc-20, bc+20, rx, z))
@@ -281,9 +320,11 @@ def build_arm(w):
     inner = hull(circ(x0+wall+3, h/2-wall-3, 3) + circ(x0+wall+3, -h/2+wall+3, 3) + circ(pdist, 0, rp-wall) + circ(skd-skr, 0, skr-wall))
     beam = prof_XZ(outer, bi, bi+bw).cut(prof_XZ(inner, bi+wall, bi+bw-wall))
     padp = fil(cylY(pdia/2, w+pfo, bi, pdist, 0), 1.5).cut(cylY(5, w, bi+1, pdist, 0))
-    foam = cylY(pdia/2, w, w+pfo, pdist, 0).cut(cylY(5, w-1, w+pfo+1, pdist, 0))
-    beam = beam.cut(boxs(pdist-P("tof_w")/2-.3, pdist+P("tof_w")/2+.3, bi-.1, bi+wall+.1, -P("tof_l")/2-.3, P("tof_l")/2+.3))
-    tof = boxs(pdist-P("tof_w")/2, pdist+P("tof_w")/2, bi, bi+wall, -P("tof_l")/2, P("tof_l")/2)
+    sk = P("pad_skin")
+    foam = cylY(pdia/2, w+sk, w+pfo, pdist, 0).cut(cylY(5, w-1, w+pfo+1, pdist, 0))
+    skin = cylY(pdia/2, w, w+sk, pdist, 0).cut(cylY(5, w-1, w+pfo+1, pdist, 0))
+    for k in range(-6, 7):                                     # 1 mm deep cross-hatch: holds the box whichever way gravity pulls as the arm swings
+        skin = skin.cut(boxs(pdist+6*k-1, pdist+6*k+1, w-1, w+1, -40, 40)).cut(boxs(pdist-40, pdist+40, w-1, w+1, 6*k-1, 6*k+1))
     zp, p, rl = 12, math.pi, P("rack_len")      # rack teeth, module 1, pitch line Z=12
     ya, yb = bi - rl, bi
     pts = [(ya, zp+P("rack_h")), (yb, zp+P("rack_h")), (yb, zp+1.25)]
@@ -294,11 +335,32 @@ def build_arm(w):
     pts.append((ya, zp+1.25))
     rack = prof_YZ(pts, sqx0, sqx0+sqw)
     lm = [cylY(P("lm_d")/2, bc-P("lm_l")/2, bc+P("lm_l")/2, rx, z).cut(cylY(rd/2, bc-20, bc+20, rx, z)) for z in (rz, -rz)]
-    return dict(PadToF=tof, Carriage=c, Beam=beam, PadPlate=padp, PadFoam=foam, Rack=rack, LM8UU_1=lm[0], LM8UU_2=lm[1])
+    # ---- lock at the beam tip (left arm; the right arm is its mirror)
+    yt, t2, hk, c_ = bc + P("lock_off"), P("lock_t")/2, P("lock_hook"), P("lock_clr")
+    extra = {}
+    if robot == "zing":
+        beam = beam.fuse(prof_XZ(outer, bi, bi+bw).common(boxs(J-30, J+1, bi-1, bi+bw+1, -60, 60)))   # solid tip boss
+        tongue = prof_XZ(hull([(J-24, lr), (J-24, -lr)] + circ(J+lt-lr, 0, lr)), yt-t2, yt+t2)
+        beam = beam.cut(boxs(J-24.3, J+1, yt-t2-.15, yt+t2+.15, -lr-.15, lr+.15))
+        pin = cylY(P("lock_pin_d")/2, yt-t2, yt+t2+hk, J+9, 0)
+        tongue = tongue.cut(pin)
+        for x in (J-18, J-8):                            # 2x M3 through beam and tongue
+            hole = cylY(1.7, bi-1, bi+bw+1, x, 0); beam = beam.cut(hole); tongue = tongue.cut(hole)
+        extra = dict(Tongue=tongue, LockPin=pin)
+    else:
+        s, wl, lip, f = P("lock_slide"), P("lock_wall"), P("lock_lip"), P("lock_funnel")
+        y0, y1, zc = yt-s-t2-c_, yt+t2+hk+c_, lr+c_       # drawn as seen from Zing when docked (mouth at x=J facing Zing)
+        rq = lambda x, a, b, d, e: Part.makePolygon([V(x,a,d), V(x,b,d), V(x,b,e), V(x,a,e), V(x,a,d)])
+        mJ = lambda sh: sh.mirror(V(J,0,0), V(1,0,0))      # into Ming's own frame: the robots face each other
+        beam = beam.fuse(mJ(fil(boxs(J, J+lt+c_+wl, y0-wl, y1+wl, -zc-wl, zc+wl), 2)))           # socket housing
+        beam = beam.cut(mJ(boxs(J+lip, J+lt+c_, y0, y1, -zc, zc)))                                 # cavity behind the lip
+        beam = beam.cut(mJ(boxs(J-1, J+lip+.1, y0, yt+t2+c_, -zc, zc)))                            # mouth: tongue + slide, not the pin side
+        beam = beam.cut(mJ(Part.makeLoft([rq(J-.01, y0-f, yt+t2+c_+f, -zc-f, zc+f), rq(J+f, y0, yt+t2+c_, -zc, zc)], True)))   # capture funnel
+    return dict(Carriage=c, Beam=beam, PadPlate=padp, PadFoam=foam, Rack=rack, PadSkin=skin, LM8UU_1=lm[0], LM8UU_2=lm[1], **extra)
 
-ARM_COL = dict(PadToF=PCB, Carriage=SHELL, Beam=SHELL, PadPlate=ORANGE, PadFoam=FOAM, Rack=ORANGE, LM8UU_1=STEEL, LM8UU_2=STEEL)
-ARM_PRINT = {"Carriage", "Beam", "PadPlate", "Rack"}
-ARM_SOLID = {"Beam", "PadPlate", "Rack"}
+ARM_COL = dict(Carriage=SHELL, Beam=SHELL, PadPlate=ORANGE, PadFoam=FOAM, Rack=ORANGE, PadSkin=BLACK, LM8UU_1=STEEL, LM8UU_2=STEEL, Tongue=ALU, LockPin=STEEL)
+ARM_PRINT = {"Carriage", "Beam", "PadPlate", "Rack", "PadSkin"}
+ARM_SOLID = {"Beam", "PadPlate", "Rack", "PadSkin"}
 def place_arms(w):
     parts = build_arm(w)
     for k, s in parts.items():
@@ -325,20 +387,30 @@ add("HallPost", cylY(5, dh, dh+12, hr, 0).fuse(boxs(hr-3, hr+3, dh+12, dh+13.5, 
 OBJ["YokePlate_L"].Shape = OBJ["YokePlate_L"].Shape.cut(cylY(2.6, py0-.1, py0+2.5, hr, 0))
 add("Magnet", cylY(2.5, py0, py0+2.5, hr, 0), STEEL, "yoke")
 # cliff ToF on each wheel mount, looking forward-down
-cliff = boxs(31, 33.5, lcy-P("tof_w")/2, lcy+P("tof_w")/2, -axle+28, -axle+28+P("tof_l"))
+cliff = boxs(32.6, 35.1,   # bonded to the fairing inner wall behind its window
+              lcy-P("tof_w")/2, lcy+P("tof_w")/2, -axle+28, -axle+28+P("tof_l"))
 add("CliffToF_L", cliff, PCB, "base"); add("CliffToF_R", mirY(cliff), PCB, "base")
+cm = boxs(P("sock_w")/2, 32.6, lcy-5, lcy+5, -axle+28, -axle+40)      # printed bracket: wheel mount -> sensor, below its cable
+add("CliffMount_L", cm, ORANGE, "base", True); add("CliffMount_R", mirY(cm), ORANGE, "base", True)
 
 def pipe(pts, r):
     try:
         bs = Part.BSplineCurve(); bs.interpolate([V(*p) for p in pts]); e = bs.toShape()
         t = e.tangentAt(e.FirstParameter)
         prof = Part.Wire(Part.makeCircle(r, V(*pts[0]), t))
-        return Part.Wire(e).makePipeShell([prof], True, True)
+        for frenet in (True, False):                          # Frenet fails on straight/planar runs; fall back to corrected-Frenet
+            try:
+                sh_ = Part.Wire(e).makePipeShell([prof], True, frenet)
+                if sh_.isValid() and sh_.Volume > 0: return sh_
+            except Exception: pass
+        pts_ = [e.valueAt(e.FirstParameter + (e.LastParameter-e.FirstParameter)*k/48) for k in range(49)]   # fallback: chain of short rods
+        segs = [Part.makeCylinder(r, (b_-a_).Length, a_, b_-a_) for a_, b_ in zip(pts_, pts_[1:]) if (b_-a_).Length > 1e-6]
+        return segs[0].fuse(segs[1:] + [Part.makeSphere(r, q_) for q_ in pts_[1:-1]]).removeSplitter()
     except Exception as ex:
         App.Console.PrintWarning(f"pipe failed: {ex}\n"); return None
 cr_ = P("cable_r")
 CAB = []
-wheel_run = [(0,178,-352),(0,171,-340),(0,160,-336),(0,lcy,-300),(0,lcy,-60),(0,lcy,-22),(0,150,-6),(0,115,0),(0,40,0),(0,22,-10),(18,24,-26)]
+wheel_run = [(0,178,-352),(0,171,-340),(0,160,-336),(0,lcy,-300),(0,lcy,-240),(0,lcy,-180),(0,lcy,-120),(0,lcy,-60),(0,lcy,-22),(0,lcy,-12),(0,148,-4),(0,115,0),(0,40,0),(0,22,-10),(0,22,-19),(18,24,-27)]
 c = pipe(wheel_run, cr_)
 if c: add("Cable_Wheel_L", c, YEL, "base"); add("Cable_Wheel_R", mirY(c), YEL, "base"); CAB += ["Cable_Wheel_L","Cable_Wheel_R"]
 c = pipe([(0,150,ztop),(0,150,12),(0,140,4),(0,100,3),(0,30,3),(0,22,12),(-10,-25,36)], 1.8)
@@ -355,6 +427,16 @@ c = pipe([(0, 132, 14)] + spiral[1:], 1.5)
 if c: add("Cable_Spring", c, YEL, "yoke"); CAB.append("Cable_Spring")
 c = pipe([spiral[-1], (60, 130, 28), (80, 129.5, 37), (80, 118, 40.5), (86, 80, 40.5), (92, 30, 40.5), (bx1+10, 12, sl/2+1)], 1.5)
 if c: add("Cable_Squeeze", c, YEL, "yoke"); CAB.append("Cable_Squeeze")
+# remaining sensor runs (pad ToF: drawn at pads-closed; needs a ~40 mm service loop for the squeeze stroke)
+bc0 = P("pad_w") + ppl + pfo + bw/2; x0a, h0 = P("arm_x0"), P("arm_h_root")
+c = pipe([(sqx0+1, 0, tz), (bx1+1, 0, tz)], 1.2)               # in the mount groove, joins the squeeze harness at the bracket
+if c: add("Cable_FrontToF", c, YEL, "yoke"); CAB.append("Cable_FrontToF")
+c = pipe([(32.6, lcy, -325), (12, lcy, -325), (4, lcy, -318), (3.3, lcy, -300)] + [(3.3, lcy, z_) for z_ in (-240, -180, -120, -60, -24, -12)] + [(3.3, 146, -4), (3.3, 115, 0), (3.3, 40, 0), (3.3, 22, -8), (3.3, 22, -19), (22, 24, -27)], 1.2)
+if c: add("Cable_Cliff_L", c, YEL, "base"); add("Cable_Cliff_R", mirY(c), YEL, "base"); CAB += ["Cable_Cliff_L", "Cable_Cliff_R"]
+c = pipe([(hr, dh+4, 0), (hr, dh-dw-4, 0), (hr-2, dh-dw-12, 2), (35, 80, 10), (22, 62, 24)], 1.2)
+if c: add("Cable_Hall", c, YEL, "base"); CAB.append("Cable_Hall")
+c = pipe([(da-4, 38, 6), (40, 10, 20), (30, -12, 24)], 1.2)
+if c: add("Cable_Eye_L", c, YEL, "base"); add("Cable_Eye_R", mirY(c), YEL, "base"); CAB += ["Cable_Eye_L", "Cable_Eye_R"]
 box_obj = add("TestBox", boxs(pdist-P("box_s")/2, pdist+P("box_s")/2, -P("box_s")/2, P("box_s")/2, -P("box_s")/2, P("box_s")/2), (.75,.6,.4), "payload")
 if App.GuiUp: box_obj.ViewObject.Visibility = False
 doc.recompute()
@@ -362,8 +444,8 @@ doc.recompute()
 # ================= CHECKS =================
 L = []; out = lambda t="": (L.append(t), App.Console.PrintMessage(t + "\n"), open(os.path.join(OUT, "run_log.txt"), "a").write(t + "\n"))
 ok = lambda c: "PASS" if c else "FAIL"
-FLOOR = P("floor_z")
-STATIC = ["HipTube","DrumUpper","DrumLower","LegClamp_L","LegClamp_R","Leg_L","Leg_R","WheelMount_L","WheelMount_R","Wheel_L","Wheel_R","Fairing_L","Fairing_R","HubCap_L","HubCap_R","HallPost","CliffToF_L","CliffToF_R"]
+FLOOR = P("floor_z") - tb - tlg                                # floor_z was set for the bare tyre
+STATIC = ["HipTube","DrumUpper","DrumLower","LegClamp_L","LegClamp_R","Leg_L","Leg_R","WheelMount_L","WheelMount_R","Wheel_L","Wheel_R","Tread_L","Tread_R","Fairing_L","Fairing_R","HubCap_L","HubCap_R","HallPost","CliffToF_L","CliffToF_R"]
 MOV = [n for n, o in OBJ.items() if o.Grp in ("yoke", "arm_L", "arm_R") and not n.startswith("Cable_")]
 BETWEEN = [n for n in MOV if not n.startswith(("YokePlate", "Gear36", "YokeCap", "Magnet"))]
 def bbgap(a, b):
@@ -385,7 +467,7 @@ def swing(withbox):
         if f < fl[0]: fl = (f, q)
     return mins, fl
 
-out("ZING DESIGN PASS REPORT  (mm, deg)")
+out(f"{ROBOT.upper()} DESIGN PASS REPORT  (mm, deg)")
 allok = True
 for name, w, wb in (("pads open", P("pad_w_max"), False), ("pads closed", P("pad_w_min"), False), ("holding box", P("box_s")/2, True)):
     place_arms(w); mins, fl = swing(wb)
@@ -409,20 +491,41 @@ bad = [n for n in CONT for v in OBJ[n].Shape.Vertexes if not in_rsq(v.X, v.Z, ia
 rmax = max(math.hypot(v.X, v.Z) for n in CONT for v in OBJ[n].Shape.Vertexes)
 out(f"drum contents inside rounded-square inner wall (1 mm margin): {ok(not bad)} {sorted(set(bad))}; furthest corner r={rmax:.1f}")
 out(f"drum outer corner radius {(da-drc)*math.sqrt(2)+drc:.2f} <= 70 {ok((da-drc)*math.sqrt(2)+drc <= 70)}")
-for a, b in (("Battery","DrumLower"),("ESP32","DrumUpper"),("SBC_Cams","DrumUpper"),("SBC_Cams","ESP32"),("Cable_Wheel_L","HipTube"),("SwingServo_L","DrumUpper"),("SwingServo_L","DrumLower"),("ServoDriver","DrumUpper")):
+for a, b in (("Battery","DrumLower"),("ESP32","DrumUpper"),("SBC_Cams","DrumUpper"),("SBC_Cams","ESP32"),("Cable_Wheel_L","HipTube"),("Cable_Wheel_L","LegClamp_L"),("Cable_Cliff_L","LegClamp_L"),("Cable_Cliff_L","HipTube"),("Cable_Cliff_L","Leg_L"),("Cable_Cliff_L","WheelMount_L"),("Cable_Hall","DrumUpper"),("Cable_Hall","DrumLower"),("Cable_Eye_L","ServoDriver"),("Cable_Eye_L","DrumUpper"),("Cable_FrontToF","ToFMount"),("ToFMount","Rack_R"),("ToFMount","SqueezePinion"),("SwingServo_L","DrumUpper"),("SwingServo_L","DrumLower"),("ServoDriver","DrumUpper")):
     if a not in OBJ: continue
     v = OBJ[a].Shape.common(OBJ[b].Shape).Volume
     if v > 1: out(f"  INTERFERENCE {a} / {b}: {v:.0f} mm3")
-reach = max(math.hypot(v.X, v.Z) for v in OBJ["Beam_L"].Shape.Vertexes)
+reach = max(math.hypot(v.X, v.Z) for n in ("Beam_L", "Tongue_L") if n in OBJ for v in OBJ[n].Shape.Vertexes)
 out(f"arm reach {reach:.1f} <= {P('arm_max'):g} {ok(reach <= P('arm_max')+.01)}")
+# dock: Zing's left arm vs Ming's right arm, Ming turned 180 deg about Z at x=lock_j (hips 2*lock_j apart, both arms at q=0)
+ARMS = {}
+def dock(wz, wm, dx=0, dy=0):
+    if (wz, "zing") not in ARMS: ARMS[(wz, "zing")] = build_arm(wz, "zing")
+    if (wm, "ming") not in ARMS: ARMS[(wm, "ming")] = build_arm(wm, "ming")
+    zs = [ARMS[(wz, "zing")][k].copy() for k in ("Beam", "Tongue", "LockPin", "PadPlate", "PadFoam", "PadSkin")]
+    for s in zs: s.translate(V(dx, 0, 0))
+    ms = [mirY(ARMS[(wm, "ming")][k]) for k in ("Beam", "PadPlate", "PadFoam", "PadSkin")]
+    for m in ms: m.rotate(V(J,0,0), V(0,0,1), 180); m.translate(V(0, dy, 0))
+    return sum(s.common(m).Volume for s in zs for m in ms if bbgap(s.BoundBox, m.BoundBox) == 0)
+lw, sl_ = P("lock_w"), P("lock_slide")
+r1 = max(dock(lw, lw+sl_, dx) for dx in range(-30, 1, 2))
+r2 = max(dock(lw, lw+sl_-k) for k in range(int(sl_)+1))
+r3, r4 = dock(lw, lw, dx=-2), dock(lw, lw, dy=-1)
+out(f"dock (hips {2*J:g} apart, Zing pads {lw:g}, Ming docks at {lw+sl_:g} then closes to {lw:g}):")
+out(f"   insert path clear {r1:.1f} mm3 {ok(r1 < 1)} | lock slide clear {r2:.1f} mm3 {ok(r2 < 1)}")
+out(f"   pull-apart blocked {r3:.0f} mm3 {ok(r3 > 1)} | over-slide blocked {r4:.0f} mm3 {ok(r4 > 1)} (mirror joint blocks the other way)")
+out(f"   pin hook {P('lock_hook')-P('lock_clr'):.1f} mm, capture +/-{P('lock_funnel'):g} mm")
 t, a = math.radians(P("park_leg_tilt")), math.radians(P("park_arm"))
-hip_h = wd/2 + axle*math.cos(t)
-out(f"parked: hip {hip_h:.1f}, skid gap {hip_h-skd*math.cos(a)-skr:.1f}, pad gap {hip_h-pdist*math.cos(a)-pdia/2:.1f} (~25)")
+hip_h = r_c + axle*math.cos(t)
+out(f"parked: hip {hip_h:.1f}, tip gap {hip_h-tip*math.cos(a)-skr:.1f}, pad gap {hip_h-pdist*math.cos(a)-pdia/2:.1f} (~25); park_arm for tip contact {math.degrees(math.acos((hip_h-skr)/tip)):.1f}")
 
 # height with arms at show_q
 place_arms(P("pad_w_min"))
 qs = P("show_q"); c = Part.makeCompound([OBJ[n].Shape.copy() for n in MOV]); c.rotate(V(0,0,0), V(0,1,0), -qs)
 out(f"height at q={qs:g}: {c.BoundBox.ZMax - FLOOR:.0f} (target ~700)")
+SOL = {n: o.Shape for n, o in OBJ.items() if not n.startswith("Cable_") and n != "TestBox"}
+floating = [n for n, s_ in SOL.items() if not any(bbgap(s_.BoundBox, t.BoundBox) < .5 and s_.distToShape(t)[0] < .5 for m, t in SOL.items() if m != n)]
+out(f"floating parts (touch nothing): {floating or 'none'} {ok(not floating)}")
 
 # mass
 rp, inf = P("rho_petg"), P("infill_eff")
@@ -432,14 +535,14 @@ for n, o in OBJ.items():
     if o.Printed:
         m = o.Shape.Volume/1000*rp*(1 if o.SolidPrint else inf); tot_p += m
         out(f"  {n:16s} {m:6.0f}{'  (solid)' if o.SolidPrint else ''}")
-al = (OBJ["HipTube"].Shape.Volume + 2*OBJ["Leg_L"].Shape.Volume)/1000*P("rho_al")
-st = (2*OBJ["RodU"].Shape.Volume)/1000*P("rho_steel")
+al = (OBJ["HipTube"].Shape.Volume + 2*OBJ["Leg_L"].Shape.Volume + (2*OBJ["Tongue_L"].Shape.Volume if "Tongue_L" in OBJ else 0))/1000*P("rho_al")
+st = (2*OBJ["RodU"].Shape.Volume + (2*OBJ["LockPin_L"].Shape.Volume if "LockPin_L" in OBJ else 0))/1000*P("rho_steel")
 bought = 2*P("m_wheel") + 3*P("m_servo") + P("m_bat") + P("m_elec") + P("m_wiring") + P("m_sensors") + 4*P("m_lm8uu") + 2*P("m_6806")
 tot = tot_p + al + st + bought
 out(f"cables modelled: {len(CAB)} runs")
 out(f"printed {tot_p:.0f} | aluminium {al:.0f} | steel {st:.0f} | bought {bought:.0f}")
 out(f"TOTAL {tot:.0f} g  (< 4400) {ok(tot < 4400)}")
-open(os.path.join(OUT, "zing_report.txt"), "w").write("\n".join(L))
+open(os.path.join(OUT, ROBOT + "_report.txt"), "w").write("\n".join(L))
 
 # ================= PICTURES =================
 if App.GuiUp:
@@ -449,22 +552,23 @@ if App.GuiUp:
     def snap(fn, view):
         getattr(v, view)(); v.fitAll(); Gui.updateGui()
         v.saveImage(os.path.join(OUT, fn), 1800, 1200, "White")
-    snap("zing_iso.png", "viewIsometric")
-    snap("zing_side.png", "viewFront")
+    snap(ROBOT + "_iso.png", "viewIsometric")
+    snap(ROBOT + "_side.png", "viewFront")
     for n in MOV: OBJ[n].Placement = Pl(V(0,0,0), R(V(0,1,0), -qs))
-    snap("zing_iso_q45.png", "viewIsometric")
+    snap(ROBOT + "_iso_q45.png", "viewIsometric")
     for n in MOV: OBJ[n].Placement = Pl()
     v.viewIsometric(); v.fitAll()
 
 # ================= SIM EXPORT: meshes per link, links.csv, MuJoCo model =================
 import numpy as np, Mesh
-SIM = os.path.join(REPO, "sim"); MD = os.path.join(SIM, "meshes"); os.makedirs(MD, exist_ok=True)
+SUF = "" if ROBOT == "zing" else "_" + ROBOT      # keep Zing's existing sim paths
+SIM = os.path.join(OUT, "sim"); MD = os.path.join(SIM, "meshes" + SUF); os.makedirs(MD, exist_ok=True)
 for n in MOV: OBJ[n].Placement = Pl()
 wo = P("pad_w_max"); place_arms(wo)                      # model pose: arms forward, pads open (slide = 0)
 doc.recompute()
 LINKS = ["base", "wheel_L", "wheel_R", "yoke", "arm_L", "arm_R"]
 grp = lambda n: OBJ[n].Grp
-ELEC = ["IMU","ESP32","ServoDriver","Buck","RS485"]; SENS = ["SBC_Cams","Cam_Front","Cam_Rear","PadToF_L","PadToF_R","CliffToF_L","CliffToF_R"]
+ELEC = ["IMU","ESP32","ServoDriver","Buck","RS485"]; SENS = ["SBC_Cams","Cam_Front","Cam_Rear","FrontToF","CliffToF_L","CliffToF_R"]
 CABS = [n for n in OBJ if n.startswith("Cable_")]
 vol = lambda ns: sum(OBJ[n].Shape.Volume for n in ns)
 def mass_g(n):
@@ -476,8 +580,8 @@ def mass_g(n):
     if n == "Battery": return P("m_bat")
     if n.startswith("Wheel_"): return P("m_wheel")*P("wheel_rot_frac")
     if n.startswith("LM8UU"): return P("m_lm8uu")
-    if n == "HipTube" or n.startswith("Leg_"): return v/1000*P("rho_al")
-    if n.startswith("Rod") or n == "Magnet": return v/1000*P("rho_steel")
+    if n == "HipTube" or n.startswith(("Leg_", "Tongue")): return v/1000*P("rho_al")
+    if n.startswith(("Rod", "LockPin")) or n == "Magnet": return v/1000*P("rho_steel")
     if n.startswith("PadFoam"): return v/1000*P("rho_foam")
     if o.Printed: return v/1000*P("rho_petg")*(1 if o.SolidPrint else P("infill_eff"))
     return v/1000*P("rho_petg")                          # strap, LED windows
@@ -511,7 +615,7 @@ JOINTS = [("wheel_L","hinge","base","wheel_L",wc(1),(0,1,0),"none"),("wheel_R","
           ("swing","hinge","base","yoke",(0,0,0),(0,-1,0),"-190 190 deg (software limits; q=+90 up)"),
           ("slide_L","slide","yoke","arm_L",(0,0,0),(0,-1,0),f"0 {wo-P('pad_w_min'):g} mm (0 = open)"),
           ("slide_R","slide","yoke","arm_R",(0,0,0),(0,1,0),f"0 {wo-P('pad_w_min'):g} mm (coupled to slide_L)")]
-with open(os.path.join(SIM, "links.csv"), "w") as f:
+with open(os.path.join(SIM, f"links{SUF}.csv"), "w") as f:
     f.write("link,mass_kg,com_x_m,com_y_m,com_z_m,Ixx,Iyy,Izz,Ixy,Ixz,Iyz (kg m2 about COM; hip-origin frame)\n")
     for L_, (M, c, I) in PROPS.items():
         f.write(f"{L_},{M/1000:.4f},{c[0]/1000:.5f},{c[1]/1000:.5f},{c[2]/1000:.5f},{I[0,0]/1e9:.6e},{I[1,1]/1e9:.6e},{I[2,2]/1e9:.6e},{I[0,1]/1e9:.6e},{I[0,2]/1e9:.6e},{I[1,2]/1e9:.6e}\n")
@@ -534,22 +638,21 @@ def arm(side, s_):
         f'      <body name="arm_{side}">',
         f'        <joint name="slide_{side}" type="slide" axis="0 {-s_} 0" range="0 {stroke:.4f}" damping="5" armature="0.05"/>',
         f'        {inert("arm_"+side)}', f'        {vis("arm_"+side)}',
-        f'        <geom type="capsule" fromto="{mm([P("arm_x0"),s_*bc_,0])} {mm([skd-skr,s_*bc_,0])}" size="0.02" rgba="0 0 0 0"/>',
-        f'        <geom name="skid_{side}" type="sphere" pos="{mm([skd,s_*bc_,0])}" size="{skr/1000:.4f}" friction="0.9" rgba="0 0 0 0"/>',
-        f'        <geom name="pad_{side}" type="cylinder" pos="{mm([pdist,s_*(wo+pfo/2),0])}" size="{pdia/2000:.4f} {pfo/2000:.4f}" euler="1.5708 0 0" friction="0.8 0.02 0.001" solref="0.02 1" rgba="0 0 0 0"/>',
-        f'        <site name="tof_pad_{side}" pos="{mm([pdist,s_*(wo-1),0])}" zaxis="0 {-s_} 0"/>',
+        f'        <geom type="capsule" fromto="{mm([P("arm_x0"),s_*bc_,0])} {mm([tip-skr,s_*bc_,0])}" size="0.02" rgba="0 0 0 0"/>',
+        f'        <geom name="skid_{side}" type="sphere" pos="{mm([tip,s_*bc_,0])}" size="{skr/1000:.4f}" friction="0.9" rgba="0 0 0 0"/>',
+        f'        <geom name="pad_{side}" type="cylinder" pos="{mm([pdist,s_*(wo+pfo/2),0])}" size="{pdia/2000:.4f} {pfo/2000:.4f}" euler="1.5708 0 0" friction="1.0 0.02 0.001" solref="0.02 1" rgba="0 0 0 0"/>',
         '      </body>'])
 def wheel(side, s_):
     return "\n".join([
         f'      <body name="wheel_{side}" pos="{mm(wc(s_))}">',
         f'        <joint name="wheel_{side}" type="hinge" axis="0 1 0" damping="0.01"/>',
         f'        {inert("wheel_"+side, wc(s_))}', f'        {vis("wheel_"+side, wc(s_))}',
-        f'        <geom type="cylinder" size="{wd/2000:.4f} {ww/2000:.4f}" euler="1.5708 0 0" friction="1.2 0.01 0.001" rgba="0 0 0 0"/>',
+        f'        <geom type="cylinder" size="{r_c/1000:.4f} {ww/2000:.4f}" euler="1.5708 0 0" friction="1.0 0.01 0.001" rgba="0 0 0 0"/>',   # TPU tread on concrete/tile
         '      </body>'])
 X = []
-X += ['<mujoco model="zing">',
+X += [f'<mujoco model="{ROBOT}">',
       '  <!-- generated by zing_design.FCMacro: masses/inertias from CAD + bought-part masses (see links.csv) -->',
-      '  <compiler angle="radian" meshdir="meshes"/>',
+      f'  <compiler angle="radian" meshdir="meshes{SUF}"/>',
       '  <option timestep="0.002" integrator="implicitfast"/>',
       '  <asset>']
 X += [f'    <mesh name="{L_}" file="{L_}.stl" scale="0.001 0.001 0.001"/>' for L_ in LINKS]
@@ -569,7 +672,7 @@ X += [f'      <site name="imu" pos="{mm([0,0,z0+P("imu_h")/2])}"/>',
       wheel("L", 1), wheel("R", -1),
       '      <body name="yoke">',
       '        <joint name="swing" type="hinge" axis="0 -1 0" range="-3.316 3.316" damping="0.3" armature="0.02"/>',
-      f'        {inert("yoke")}', f'        {vis("yoke")}', arm("L", 1), arm("R", -1), '      </body>', '    </body>',
+      f'        {inert("yoke")}', f'        {vis("yoke")}', f'        <site name="tof_front" pos="{mm([sqx0+4, 0, tz])}" zaxis="1 0 0"/>', arm("L", 1), arm("R", -1), '      </body>', '    </body>',
       f'    <body name="box" pos="{pdist/1000:.4f} 0 {hip_z/1000:.4f}">', '      <freejoint/>',
       f'      <geom type="box" size="{P("box_s")/2000:.4f} {P("box_s")/2000:.4f} {P("box_s")/2000:.4f}" mass="1.0" friction="0.7" rgba="0.75 0.6 0.4 1"/>',
       '    </body>', '  </worldbody>', '  <contact>']
@@ -586,10 +689,10 @@ X += ['  </contact>', '  <equality><joint joint1="slide_R" joint2="slide_L" poly
       '    <accelerometer name="imu_acc" site="imu"/>']
 for j in ("wheel_L", "wheel_R", "swing", "slide_L"):
     X += [f'    <jointpos name="{j}_pos" joint="{j}"/>', f'    <jointvel name="{j}_vel" joint="{j}"/>']
-X += [f'    <rangefinder name="{n}" site="{n}"/>' for n in ("tof_pad_L", "tof_pad_R", "tof_cliff_L", "tof_cliff_R")]
+X += [f'    <rangefinder name="{n}" site="{n}"/>' for n in ("tof_front", "tof_cliff_L", "tof_cliff_R")]
 X += ['  </sensor>', '</mujoco>']
-open(os.path.join(SIM, "zing.xml"), "w").write("\n".join(X) + "\n")
-out("wrote sim/zing.xml, sim/links.csv, sim/meshes/*.stl")
+open(os.path.join(SIM, ROBOT + ".xml"), "w").write("\n".join(X) + "\n")
+out(f"wrote sim/{ROBOT}.xml, sim/links{SUF}.csv, sim/meshes{SUF}/*.stl")
 
 doc.recompute()
 doc.saveAs(FC)

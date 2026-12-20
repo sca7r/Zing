@@ -39,3 +39,6 @@ DDSM115 size (100×45) and bolt pattern (unknown — mount plate is a placeholde
 - FreeCAD booleans on finely faceted polygons can hang: build curved profiles from real arcs (see `rsq_solid`), not sampled points.
 - OCC mass properties of BSpline pipe sweeps are very slow: cables are point masses in the export.
 - Thin shells print solid (perimeters), so they're counted at 100 % density.
+
+## Zing-Ming lock (Dec 2026)
+Zing arm tips = tongues; Ming (sibling repo ../ming) = sockets; joined they are Mingle (../mingle). See docs/zing-ming-lock.md. cad/zing_design.FCMacro builds both robots (ROBOT="zing" or "ming").

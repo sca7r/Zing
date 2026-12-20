@@ -17,7 +17,7 @@ def load(fixed=False, box=True, tune=True):
 m, d = load()
 print(f"1) loaded: nbody={m.nbody} nq={m.nq} nu={m.nu} nsensor={m.nsensor}; robot mass {sum(m.body_mass[1:m.body('box').id]):.3f} kg")
 mujoco.mj_forward(m, d)
-for n in ("imu_quat", "imu_acc", "tof_pad_L", "tof_pad_R", "tof_cliff_L"):
+for n in ("imu_quat", "imu_acc", "tof_front", "tof_cliff_L"):
     print(f"   {n}: {np.round(d.sensor(n).data, 3)}")
 
 # ---------- 2. LQR balance (no box), arms forward

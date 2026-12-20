@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from matplotlib.path import Path
 from scipy.ndimage import gaussian_filter
 from skimage import measure
-import os; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); from beso import beso
+sys.path.insert(0, "/home/claude/beso"); from beso import beso
 
 RH, RX, RZ, LR, BRG = 34, 87, 28, 18, 21.0       # hub r, rod x/z, rod lobe r, bearing seat r
 h = 1.0; x0, z0 = -36.0, -48.0; nx, nz = 144, 96
@@ -60,7 +60,7 @@ for cnt in measure.find_contours(f, 0.5):
     a = 0.5*abs(np.dot(poly_[:,0], np.roll(poly_[:,1],1)) - np.dot(poly_[:,1], np.roll(poly_[:,0],1)))
     if a < 25: continue                                  # skip slivers < 25 mm2
     holes.append([[round(float(px),2), round(float(pz),2)] for px, pz in poly_[:-1]])
-json.dump({"yoke_plate": holes}, open(os.path.join(HERE, "zing_beso.json"), "w"))
+json.dump({"yoke_plate": holes}, open("/home/claude/beso/zing_beso.json", "w"))
 print(f"{len(holes)} pockets, total {sum(0.5*abs(np.dot(np.array(hh)[:,0], np.roll(np.array(hh)[:,1],1)) - np.dot(np.array(hh)[:,1], np.roll(np.array(hh)[:,0],1))) for hh in holes):.0f} mm2")
 
 fig, ax = plt.subplots(1, 2, figsize=(12, 4.2))
@@ -69,4 +69,4 @@ for hh in holes: hh = np.array(hh + [hh[0]]); ax[0].plot(hh[:,0], hh[:,1], "r-",
 ax[0].set_title("BESO layout + pockets (red)"); ax[0].set_aspect("equal")
 im = ax[1].imshow(np.where(x > .5, vm, np.nan), origin="lower", extent=[x0, x0+nx*h, z0, z0+nz*h], cmap="inferno")
 plt.colorbar(im, ax=ax[1], label="von Mises, MPa (worst of 8 cases)"); ax[1].set_title("stress in optimised plate"); ax[1].set_aspect("equal")
-plt.tight_layout(); plt.savefig(os.path.join(HERE, "beso_yoke_plate.png"), dpi=110)
+plt.tight_layout(); plt.savefig("/home/claude/beso/beso_yoke_plate.png", dpi=110)
