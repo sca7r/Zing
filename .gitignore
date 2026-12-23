@@ -3,3 +3,7 @@ __pycache__/
 *.FCBak
 out/run_log.txt
 .venv/
+MUJOCO_LOG.TXT
+out/media/
+out/zing-cad-pack.zip
+.ruff_cache/

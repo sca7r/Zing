@@ -1,0 +1,8 @@
+# Python 3.12:  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# The ROS 2 programs run with the system's python3 and take MuJoCo from .venv.
+mujoco==4.2.0
+numpy
+scipy
+# rl/build_usd.py and beso/
+usd-core
+matplotlib

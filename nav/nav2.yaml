@@ -1,0 +1,138 @@
+# Nav2 for Zing alone. Sizes and speeds: docs/plan.md (0.5 m/s, 3 s to stop from a push) and sim/control.py (0.8 m/s2).
+controller_server:
+  ros__parameters:
+    controller_frequency: 10.0                  # has to match model_dt
+    controller_plugins: ["FollowPath"]
+    progress_checker_plugins: ["progress"]
+    goal_checker_plugins: ["goal"]
+    progress: {plugin: "nav2_controller::SimpleProgressChecker", required_movement_radius: 0.2, movement_time_allowance: 15.0}
+    goal: {plugin: "nav2_controller::SimpleGoalChecker", xy_goal_tolerance: 0.20, yaw_goal_tolerance: 0.15, stateful: true}
+    FollowPath:                                  # model predictive control (MPPI): tries batch_size random drives of 2.5 s, 10 times a second, and drives a blend of the best ones. Pure pursuit only knew "stop" when a person stood on the path
+      plugin: "nav2_rotation_shim_controller::RotationShimController"      # turn first, drive (MPPI), turn to the final heading on arrival. Two wheels can't move sideways: holding the final heading from 0.5 m out, Zing rolled to and fro 0.3 m beside its goal
+      primary_controller: "nav2_mppi_controller::MPPIController"
+      angular_dist_threshold: 0.785
+      angular_disengage_threshold: 0.3
+      forward_sampling_distance: 0.5
+      rotate_to_heading_angular_vel: 0.8
+      max_angular_accel: 1.5
+      simulate_ahead_time: 1.0
+      rotate_to_goal_heading: true
+      rotate_to_heading_once: true
+      model_dt: 0.1
+      time_steps: 25
+      batch_size: 700
+      iteration_count: 1
+      motion_model: "DiffDrive"
+      vx_max: 0.5
+      vx_min: -0.2                               # may step back from a person: the rear camera and the lidar cover it
+      wz_max: 0.9
+      ax_max: 0.8                                # sim/control.py ramps speed at 0.8 m/s2; planning with more would be a lie
+      ax_min: -0.8
+      az_max: 2.0
+      vx_std: 0.15
+      wz_std: 0.35
+      temperature: 0.3
+      gamma: 0.015
+      prune_distance: 1.7
+      transform_tolerance: 0.2
+      critics: ["ConstraintCritic", "CostCritic", "GoalCritic", "PathAlignCritic", "PathFollowCritic", "PathAngleCritic", "PreferForwardCritic"]
+      ConstraintCritic: {enabled: true, cost_power: 1, cost_weight: 4.0}
+      CostCritic: {enabled: true, cost_power: 1, cost_weight: 3.81, near_collision_cost: 253, critical_cost: 300.0, consider_footprint: true, collision_cost: 1000000.0, near_goal_distance: 1.0, trajectory_point_step: 2}
+      GoalCritic: {enabled: true, cost_power: 1, cost_weight: 5.0, threshold_to_consider: 1.0}
+      PathAlignCritic: {enabled: true, cost_power: 1, cost_weight: 14.0, max_path_occupancy_ratio: 0.05, trajectory_point_step: 4, threshold_to_consider: 0.5, offset_from_furthest: 12, use_path_orientations: false}
+      PathFollowCritic: {enabled: true, cost_power: 1, cost_weight: 5.0, offset_from_furthest: 5, threshold_to_consider: 1.0}
+      PathAngleCritic: {enabled: true, cost_power: 1, cost_weight: 2.0, offset_from_furthest: 4, threshold_to_consider: 0.5, max_angle_to_furthest: 1.0, mode: 0}
+      PreferForwardCritic: {enabled: true, cost_power: 1, cost_weight: 5.0, threshold_to_consider: 0.5}
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      global_frame: odom
+      robot_base_frame: base_link
+      rolling_window: true
+      width: 4
+      height: 4
+      resolution: 0.05
+      footprint: "[[0.249, 0.103], [0.103, 0.249], [-0.103, 0.249], [-0.249, 0.103], [-0.249, -0.103], [-0.103, -0.249], [0.103, -0.249], [0.249, -0.103]]"      # 0.25 m round: wheels 0.221 m out, plus body lean. A polygon, so that Mingle can swap in its long shape
+      update_frequency: 5.0
+      publish_frequency: 1.0
+      plugins: ["obstacles", "steps", "inflation"]
+      obstacles:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        observation_sources: lidar front front_R rear
+        lidar: {topic: /lidar, data_type: "PointCloud2", min_obstacle_height: 0.12, max_obstacle_height: 1.2, obstacle_max_range: 4.0, raytrace_max_range: 5.0, clearing: true, marking: true}
+        front: {topic: /points_front, data_type: "PointCloud2", min_obstacle_height: 0.12, max_obstacle_height: 1.2, obstacle_max_range: 2.0, raytrace_max_range: 2.5, clearing: true, marking: true}
+        front_R: {topic: /points_front_R, data_type: "PointCloud2", min_obstacle_height: 0.12, max_obstacle_height: 1.2, obstacle_max_range: 2.0, raytrace_max_range: 2.5, clearing: true, marking: true}
+        rear: {topic: /points_rear, data_type: "PointCloud2", min_obstacle_height: 0.12, max_obstacle_height: 1.2, obstacle_max_range: 2.0, raytrace_max_range: 2.5, clearing: true, marking: true}
+      steps:                                     # edges the wheels can't take (steps.py), in a layer of their own: the lidar looks over them and would wipe them out. Only the cameras may, and not within 0.4 m, where they no longer see the floor
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        observation_sources: front front_R rear up_front up_front_R up_rear edges
+        edges: {topic: /edges, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 0.5, obstacle_max_range: 1000.0, clearing: false, marking: true}      # remembered; range counts from the map's origin
+        front: {topic: /points_front, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 2.0, raytrace_min_range: 0.4, raytrace_max_range: 1.5, clearing: true, marking: false}
+        front_R: {topic: /points_front_R, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 2.0, raytrace_min_range: 0.4, raytrace_max_range: 1.5, clearing: true, marking: false}
+        rear: {topic: /points_rear, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 2.0, raytrace_min_range: 0.4, raytrace_max_range: 1.5, clearing: true, marking: false}
+        up_front: {topic: /steps_front, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 0.5, obstacle_max_range: 1.7, clearing: false, marking: true}
+        up_front_R: {topic: /steps_front_R, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 0.5, obstacle_max_range: 1.7, clearing: false, marking: true}
+        up_rear: {topic: /steps_rear, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 0.5, obstacle_max_range: 1.7, clearing: false, marking: true}
+      inflation: {plugin: "nav2_costmap_2d::InflationLayer", inflation_radius: 0.6, cost_scaling_factor: 4.0}
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      global_frame: map
+      robot_base_frame: base_link
+      resolution: 0.05
+      footprint: "[[0.249, 0.103], [0.103, 0.249], [-0.103, 0.249], [-0.249, 0.103], [-0.249, -0.103], [-0.103, -0.249], [0.103, -0.249], [0.249, -0.103]]"      # 0.25 m round: wheels 0.221 m out, plus body lean. A polygon, so that Mingle can swap in its long shape
+      track_unknown_space: true
+      update_frequency: 2.0
+      publish_frequency: 1.0
+      plugins: ["map", "obstacles", "steps", "inflation"]
+      map: {plugin: "nav2_costmap_2d::StaticLayer", map_subscribe_transient_local: true}
+      obstacles:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        observation_sources: lidar front front_R rear
+        lidar: {topic: /lidar, data_type: "PointCloud2", min_obstacle_height: 0.12, max_obstacle_height: 1.2, obstacle_max_range: 4.0, raytrace_max_range: 5.0, clearing: true, marking: true}
+        front: {topic: /points_front, data_type: "PointCloud2", min_obstacle_height: 0.12, max_obstacle_height: 1.2, obstacle_max_range: 2.0, raytrace_max_range: 2.5, clearing: true, marking: true}
+        front_R: {topic: /points_front_R, data_type: "PointCloud2", min_obstacle_height: 0.12, max_obstacle_height: 1.2, obstacle_max_range: 2.0, raytrace_max_range: 2.5, clearing: true, marking: true}
+        rear: {topic: /points_rear, data_type: "PointCloud2", min_obstacle_height: 0.12, max_obstacle_height: 1.2, obstacle_max_range: 2.0, raytrace_max_range: 2.5, clearing: true, marking: true}
+      steps:                                     # edges the wheels can't take (steps.py), in a layer of their own: the lidar looks over them and would wipe them out. Only the cameras may, and not within 0.4 m, where they no longer see the floor
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        observation_sources: front front_R rear up_front up_front_R up_rear edges
+        edges: {topic: /edges, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 0.5, obstacle_max_range: 1000.0, clearing: false, marking: true}      # remembered; range counts from the map's origin
+        front: {topic: /points_front, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 2.0, raytrace_min_range: 0.4, raytrace_max_range: 1.5, clearing: true, marking: false}
+        front_R: {topic: /points_front_R, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 2.0, raytrace_min_range: 0.4, raytrace_max_range: 1.5, clearing: true, marking: false}
+        rear: {topic: /points_rear, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 2.0, raytrace_min_range: 0.4, raytrace_max_range: 1.5, clearing: true, marking: false}
+        up_front: {topic: /steps_front, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 0.5, obstacle_max_range: 1.7, clearing: false, marking: true}
+        up_front_R: {topic: /steps_front_R, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 0.5, obstacle_max_range: 1.7, clearing: false, marking: true}
+        up_rear: {topic: /steps_rear, data_type: "PointCloud2", min_obstacle_height: -0.5, max_obstacle_height: 0.5, obstacle_max_range: 1.7, clearing: false, marking: true}
+      inflation: {plugin: "nav2_costmap_2d::InflationLayer", inflation_radius: 0.6, cost_scaling_factor: 4.0}
+
+planner_server:
+  ros__parameters:
+    planner_plugins: ["GridBased"]
+    GridBased: {plugin: "nav2_navfn_planner::NavfnPlanner", tolerance: 0.2, use_astar: true, allow_unknown: true}
+
+behavior_server:
+  ros__parameters:
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_link
+    behavior_plugins: ["spin", "backup", "wait", "drive_on_heading", "assisted_teleop"]
+    spin: {plugin: "nav2_behaviors::Spin"}
+    backup: {plugin: "nav2_behaviors::BackUp"}
+    wait: {plugin: "nav2_behaviors::Wait"}
+    drive_on_heading: {plugin: "nav2_behaviors::DriveOnHeading"}
+    assisted_teleop: {plugin: "nav2_behaviors::AssistedTeleop"}
+    max_rotational_vel: 0.8
+    min_rotational_vel: 0.3
+    rotational_acc_lim: 1.5
+
+bt_navigator:
+  ros__parameters:
+    global_frame: map
+    robot_base_frame: base_link
+    odom_topic: /odom
+    default_server_timeout: 200
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+    navigate_to_pose: {plugin: "nav2_bt_navigator::NavigateToPoseNavigator"}
+    navigate_through_poses: {plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"}

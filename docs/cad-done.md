@@ -3,7 +3,7 @@
 Built from `cad/zing_design.FCMacro`. Every check in `cad-changes.md` passes for Zing and Ming: tables at the end of `out/*_report.txt`.
 
 ## For the simulation
-- `sim/zing.xml` and `sim/ming.xml` now contain the steering joints, three cameras and the lidar, with the names from `variant.py`. **Do not run `variant.robot()` on them: it would add a second steering joint.** Move its constants (FOV, NOISE, RGB ...) to where they are used, then delete the file.
+- `sim/zing.xml` and `sim/ming.xml` now contain the steering joints, three cameras and the lidar, with the names from `robot.py`. The old `variant.robot()` added a second steering joint to them. It is gone: `robot.load()` in the same file only adds names (lidar body, tag plates, status lights).
 - New bodies `steer_L`, `steer_R`; the wheels are their children. Actuator order: wheel_L, wheel_R, swing, steer_L, steer_R, squeeze. Address actuators by name.
 - `cam_front`, `cam_front_R`: glass at X 45.0 (brief: 44.5). `cam_rear` and `lidar`: as in the brief.
 - `tof_cliff_L/R` are gone. IMU site moved to (-2, 84.5, 21.5) mm: it is off the centre line.

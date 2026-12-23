@@ -1,3 +1,5 @@
+> First brief. Where `docs/cad-changes.md` says something else (servos, battery, computer, cameras, tyre), that is newer and wins.
+
 You are my CAD engineer. Build a parametric FreeCAD model of a two-wheeled
 balancing robot that carries boxes (inspired by Fraunhofer evoBOT).
 If you have FreeCAD tools connected, use them. Otherwise write one FreeCAD
