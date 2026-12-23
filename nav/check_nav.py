@@ -72,7 +72,11 @@ class Check:
             self.slow.publish(SpeedLimit(percentage=False, speed_limit=cap))
 
     def taken(self, x, y):
-        """Something the navigation won't drive on is closer than half the robot's width: nobody can stand there."""
+        """Something the navigation won't drive on is closer than half the robot's width: nobody can stand there.
+        Judged only within the lidar's marking range: from farther away the map may still hold a person who has long gone."""
+        p = self.where()
+        if not p or math.hypot(p[0] - x, p[1] - y) > 4:
+            return False
         k = self.nav.getGlobalCostmap()
         q = k.metadata
         a = np.argwhere(np.array(k.data).reshape(q.size_y, q.size_x) == 254)
