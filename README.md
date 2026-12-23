@@ -116,8 +116,6 @@ One FreeCAD file builds Zing and Ming from a table of sizes. The same run checks
 - Sitting down on the arm tips to rest fails more often than it works since the last design change.
 - All results come from simulated buildings. No test on real hardware has been done.
 
-The [plan](docs/plan.md) has the details and the next steps.
-
 ## Try it
 
 You need Python 3.12. Clone all three repos next to each other, because they use each other's files:
@@ -164,4 +162,3 @@ It rebuilds the robot, checks that nothing collides through the full turn of the
 | `rl/` | Setup for learning to balance by trial and error, not run yet |
 | `beso/`, `fea/` | Making parts lighter, and strength calculations |
 | `out/` | Pictures, the FreeCAD file and the check report |
-| `docs/` | [First brief](docs/spec.md), [latest design](docs/cad-done.md), [plan and known limits](docs/plan.md) |
