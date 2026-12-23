@@ -1,42 +1,51 @@
 ZING DESIGN PASS REPORT  (mm, deg)
-[pads open] closest: DrumUpper 1.0 at q=-190; floor 43.5 at q=-90  PASS
-   HipTube 1.0, DrumUpper 1.0, DrumLower 1.0, LegClamp_L 3.7, LegClamp_R 3.7, Leg_L 7.5, Leg_R 7.5, WheelMount_L 37.2, WheelMount_R 37.2, Wheel_L 71.0, Wheel_R 71.0, Tread_L 71.0, Tread_R 71.0, Fairing_L 2.5, Fairing_R 2.5, HubCap_L 37.5, HubCap_R 37.5, HallPost 1.5, CliffToF_L 47.1, CliffToF_R 47.1
-[pads closed] closest: DrumUpper 1.0 at q=-190; floor 43.5 at q=-90  PASS
-   HipTube 1.0, DrumUpper 1.0, DrumLower 1.0, LegClamp_L 3.7, LegClamp_R 3.7, Leg_L 7.5, Leg_R 7.5, WheelMount_L 72.2, WheelMount_R 72.2, Wheel_L 106.0, Wheel_R 106.0, Tread_L 106.0, Tread_R 106.0, Fairing_L 2.5, Fairing_R 2.5, HubCap_L 37.5, HubCap_R 37.5, HallPost 1.5, CliffToF_L 82.0, CliffToF_R 82.0
-[holding box] closest: DrumUpper 1.0 at q=-190; floor 28.3 at q=-100  PASS
-   HipTube 1.0, DrumUpper 1.0, DrumLower 1.0, LegClamp_L 3.7, LegClamp_R 3.7, Leg_L 7.5, Leg_R 7.5, WheelMount_L 37.2, WheelMount_R 37.2, Wheel_L 71.0, Wheel_R 71.0, Tread_L 71.0, Tread_R 71.0, Fairing_L 2.5, Fairing_R 2.5, HubCap_L 37.5, HubCap_R 37.5, HallPost 1.5, CliffToF_L 47.1, CliffToF_R 47.1
+[pads open] closest: DrumUpper 1.0 at q=-190; floor 39.4 at q=-90  PASS
+   HipTube 1.0, DrumUpper 1.0, DrumLower 1.0, LegClamp_L 3.7, LegClamp_R 3.7, Leg_L 6.7, Leg_R 6.7, BearingRing_L 36.0, BearingRing_R 36.0, Wheel_L 72.0, Wheel_R 72.0, Fairing_L 2.5, Fairing_R 2.5, FairLid_L 36.3, FairLid_R 36.3, Window_L 9.5, Window_R 9.5, TagPlate_L 2.3, TagPlate_R 2.3, LegLow_L 36.0, LegLow_R 36.0, LedRing_L 37.5, LedRing_R 37.5, HubCap_L 37.5, HubCap_R 37.5, Lidar 38.5, CoverSpacer_1 49.5, CoverSpacer_2 49.5, LidarBracket 40.5, PanelSwitch 13.7, PanelUSB 13.7, PanelXT30 13.7, Window_Rear 14.3, HallPost 1.5, SteerHousing_L 36.0, SteerHousing_R 36.0, SteerCap_L 38.0, SteerCap_R 38.0
+[pads closed] closest: DrumUpper 1.0 at q=-190; floor 39.4 at q=-90  PASS
+   HipTube 1.0, DrumUpper 1.0, DrumLower 1.0, LegClamp_L 3.7, LegClamp_R 3.7, Leg_L 6.7, Leg_R 6.7, BearingRing_L 71.0, BearingRing_R 71.0, Wheel_L 107.0, Wheel_R 107.0, Fairing_L 2.5, Fairing_R 2.5, FairLid_L 36.3, FairLid_R 36.3, Window_L 9.5, Window_R 9.5, TagPlate_L 2.3, TagPlate_R 2.3, LegLow_L 71.0, LegLow_R 71.0, LedRing_L 37.5, LedRing_R 37.5, HubCap_L 37.5, HubCap_R 37.5, Lidar 73.5, CoverSpacer_1 84.5, CoverSpacer_2 84.5, LidarBracket 75.5, PanelSwitch 13.7, PanelUSB 13.7, PanelXT30 13.7, Window_Rear 11.8, HallPost 1.5, SteerHousing_L 71.0, SteerHousing_R 71.0, SteerCap_L 73.0, SteerCap_R 73.0
+[holding box] closest: DrumUpper 1.0 at q=-190; floor 24.1 at q=-100  PASS
+   HipTube 1.0, DrumUpper 1.0, DrumLower 1.0, LegClamp_L 3.7, LegClamp_R 3.7, Leg_L 6.7, Leg_R 6.7, BearingRing_L 36.0, BearingRing_R 36.0, Wheel_L 72.0, Wheel_R 72.0, Fairing_L 2.5, Fairing_R 2.5, FairLid_L 36.3, FairLid_R 36.3, Window_L 9.5, Window_R 9.5, TagPlate_L 2.3, TagPlate_R 2.3, LegLow_L 36.0, LegLow_R 36.0, LedRing_L 37.5, LedRing_R 37.5, HubCap_L 37.5, HubCap_R 37.5, Lidar 38.5, CoverSpacer_1 49.5, CoverSpacer_2 49.5, LidarBracket 40.5, PanelSwitch 13.7, PanelUSB 13.7, PanelXT30 13.7, Window_Rear 14.3, HallPost 1.5, SteerHousing_L 36.0, SteerHousing_R 36.0, SteerCap_L 38.0, SteerCap_R 38.0
 SWING -190..+190: PASS
-q=-90: skid->floor 68.5 (~38), box->floor 34.5 (~30)
+q=-90: skid->floor 64.4 (~38), box->floor 30.4 (~30)
 yoke between plates min radius (pad 35): 75.5 >=75 PASS
 yoke between plates min radius (pad 70): 75.5 >=75 PASS
-drum contents inside rounded-square inner wall (1 mm margin): PASS []; furthest corner r=59.1
+drum contents inside rounded-square inner wall (1 mm margin): PASS []; furthest corner r=57.3
 drum outer corner radius 63.94 <= 70 PASS
+note: CamF_L sees the arms at arm angles [-45, -30, -15, 0, 15]
+note: CamF_R sees the arms at arm angles [-45, -30, -15, 0, 15]
+note: CamRear sees the arms at arm angles [-180, -165, -150, -135, 165]
+note: the lidar also sees, above the horizontal: ['DrumUpper', 'DrumLower', 'CoverSpacer_1', 'CoverSpacer_2', 'LidarBracket', 'Window_Rear'] and the right leg
+note: net plate to the nearest arm part 12.0 mm
+note: arm closer than 2 mm to a steered wheel: 4 poses, pads open, arm angles -100..-80, steering from 100 deg on
 arm reach 381.0 <= 382 PASS
-dock (hips 712 apart, Zing pads 60, Ming docks at 66 then closes to 60):
+dock (hips 712 apart, Zing pads 60, Ming docks at 65 then closes to 60):
    insert path clear 0.0 mm3 PASS | lock slide clear 0.0 mm3 PASS
    pull-apart blocked 9 mm3 PASS | over-slide blocked 93 mm3 PASS (mirror joint blocks the other way)
    pin hook 3.7 mm, capture +/-3 mm
-parked: hip 337.9, tip gap 5.7, pad gap 25.0 (~25); park_arm for tip contact 27.9
-height at q=45: 699 (target ~700)
+parked: hip 333.8, tip gap 1.5, pad gap 20.8 (~25); park_arm for tip contact 29.2
+height at q=45: 695 (target ~700)
 floating parts (touch nothing): none PASS
 
 MASS (g)
-  DrumUpper           142  (solid)
-  DrumLower           144  (solid)
-  SwingPinion_L         8  (solid)
-  SwingPinion_R         8  (solid)
+  DrumUpper           140  (solid)
+  DrumLower           138  (solid)
   LegClamp_L           34
   LegClamp_R           34
-  WheelMount_L         29
-  WheelMount_R         29
-  Tread_L              60  (solid)
-  Tread_R              60  (solid)
-  Fairing_L           158  (solid)
-  Fairing_R           158  (solid)
+  Fairing_L            76  (solid)
+  Fairing_R            76  (solid)
+  FairLid_L            44  (solid)
+  FairLid_R            44  (solid)
+  TagPlate_L            3  (solid)
+  TagPlate_R            3  (solid)
+  LegLow_L             30  (solid)
+  LegLow_R             30  (solid)
   HubCap_L              2  (solid)
   HubCap_R              2  (solid)
-  ElecTray             22
-  BatteryCradle        15
+  ElecTray             16
+  BatteryCradle        11
+  BoardPlate_L          2
+  BoardPlate_R          2
+  CamHolderRear         7  (solid)
   YokePlate_L          20
   YokePlate_R          20
   Gear36_L             24  (solid)
@@ -59,8 +68,34 @@ MASS (g)
   PadSkin_L             7  (solid)
   PadSkin_R             7  (solid)
   HallPost              0
-  CliffMount_L          1
-  CliffMount_R          1
-cables modelled: 15 runs
-printed 1512 | aluminium 455 | steel 199 | bought 2159
-TOTAL 4325 g  (< 4400) PASS
+cables modelled: 14 runs
+printed 1301 | aluminium 930 | steel 199 | bought 3261
+
+CHECK TABLE
+PASS | Arms -190..+190, pads open/closed/with box, mm | >= 1.0 | 1.00
+PASS | Parts cutting into each other | none | 0
+PASS | Steering -100..+100 against leg, cover, lidar, bracket, camera, mm | >= 2.0 | 2.50 (LegLow_L / Fairing_L at -100 deg)
+PASS | Fixed drum parts, distance from the hip axis, mm | <= 75 | 64.3 (PanelXT30)
+PASS | CamF_L to its surroundings, mm | >= 0.5 | 0.66 (Leg_L)
+PASS | CamF_L glass centre and angle | +-0.5 mm, +-0.3 deg | (45.0, 161.0, -130.0), off 0.50 mm, 0.00 deg
+PASS | CamF_L: body and wheels inside its picture | nothing | nothing
+PASS | CamF_R to its surroundings, mm | >= 0.5 | 0.66 (Leg_R)
+PASS | CamF_R glass centre and angle | +-0.5 mm, +-0.3 deg | (45.0, -161.0, -130.0), off 0.50 mm, 0.00 deg
+PASS | CamF_R: body and wheels inside its picture | nothing | nothing
+PASS | CamRear to its surroundings, mm | >= 0.5 | 0.51 (Window_Rear)
+PASS | CamRear glass centre and angle | +-0.5 mm, +-0.3 deg | (-56.0, -0.0, -10.0), off 0.00 mm, 0.00 deg
+PASS | CamRear: body and wheels inside its picture | nothing | nothing
+PASS | Lidar view: bracket, wheel or turning leg in the way | nothing | nothing
+PASS | Computer space 95 x 63 x 34, foreign material mm3 | < 1 | 0.18
+PASS | Battery 81 x 51 x 32 comes out downwards, arms on (forward) | nothing in the way | nothing
+PASS | Wheel mount screws | 3 on 15.2 mm, 120 deg apart | 3 on 15.20, at [30, 150, 270] deg
+PASS | Tags | 28 mm, 36 apart, plate at (49, 158, -45) | 28.0 mm, 36.0 apart, (49.0, 158.0, -45.0)
+PASS | Net magnet to sensor element, mm | 8.6 +-1 | 8.6, sideways 0.0/0.0
+PASS | Body leaning +-10 deg under the net, mm | no contact | 1.2
+PASS | Net saddle on the arm beam, gap mm / overlap mm3 | < 0.5 / < 1 | 0.00 / 0.0
+PASS | Screwdriver reaches every modelled screw | all | 19 of 19
+PASS | Every part connected to its link's frame | all | all
+PASS | Tongue and socket: hips when joined, insert, slide, hold | 712 mm, clear, clear, blocked | 712 mm, 0.0, 0.0, 9/93 mm3
+PASS | Loose or floating parts | none | none
+PASS | Mass of one robot, g | 5500 +-200 | 5691
+TOTAL 5691 g
