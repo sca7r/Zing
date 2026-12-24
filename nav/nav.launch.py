@@ -152,7 +152,10 @@ def nodes(ctx):
             executable="lifecycle_manager",
             name="lifecycle_manager_navigation",
             output="screen",
-            parameters=[t, {"autostart": True, "node_names": list(names), "bond_timeout": 10.0}],
+            parameters=[
+                t,
+                {"autostart": True, "node_names": list(names), "bond_timeout": 60.0 if t["use_sim_time"] else 10.0},
+            ],
         )
     )
     if arg("rviz") == "true":

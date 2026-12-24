@@ -103,7 +103,7 @@ Three programs share this job, because no single sensor is good enough:
 
 Nav2 plans the route on the map. For the driving itself it calculates 700 slightly different short drives ten times a second, each 2.5 seconds long. It scores them by distance to people and shelves and by progress along the route, and follows a blend of the best. That is how the robot gets round a person who stands on the route.
 
-`steps.py` looks for edges in the floor. Zing can roll over a 2 cm edge, but at 0.5 m/s a 3 cm edge makes it fall. A height limit alone would not do, because a ramp is also higher than 3 cm. So the program compares neighbouring patches of floor: on a ramp the height changes a little from patch to patch, at an edge a lot.
+`steps.py` looks for edges in the floor. Zing can roll over a 2 cm edge, but at 0.5 m/s a 3 cm edge makes it fall. A height limit alone would not do, because a ramp is also higher than 3 cm. So the program compares neighbouring patches of floor: on a ramp the height changes a little from patch to patch, at an edge a lot. It remembers the edges it finds, but not those at the foot of something tall: that may be the other robot's wheels or somebody's shoes, and those move on.
 
 ### From drawing to simulation
 

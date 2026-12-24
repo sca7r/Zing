@@ -30,6 +30,8 @@ STOW, FAR, NEAR = (
 )  # arms down; distance (axle to box) where the arms may swing; how close counts as there
 SOFT = 20.0  # Nm/rad of arm spring while a stand carries the box too
 HOLDK = 1.5  # 1/s: how hard position is corrected while lowering
+HOVER = 0.025  # m above the stand: here the box waits until it is over its spot. On a long drive it slides in the grip and hangs up to 12 mm
+# lower; at 8 mm it stood on the stand already, could not be moved any more, and after five tries the robot gave up
 GATE = 0.20  # pads this far from the box centre: last point where the robot may still turn freely
 BOX_AT = 0.18  # m: the distance sensor between the arms reads 0.13 with a box in the grip, 0.29 and more without. The cameras are blind closer than 0.3 m
 GRIP = (
@@ -214,12 +216,12 @@ class Handler:
             s == "lower"
         ):  # soft arm, like docking: at the stand let the carried weight go to 0 in 1.5 s; the lean follows the same number, so nothing drags the box
             e = line(aim, self.pads())[2]
-            low = 0.008 if not self.sure else -0.004
+            low = HOVER if not self.sure else -0.004
             self.up = max(low, self.up - 0.02 * DT)
             goal, rate = self.lift(self.up), 0.4
             v = float(np.clip(HOLDK * e, -0.08, 0.08))
             if not self.sure:  # wait 8 mm above the stand until the box is over the spot and still
-                self.ok = self.ok + DT if self.up <= 0.008 and abs(e) < 0.003 and abs(b.speed) < 0.03 else 0.0
+                self.ok = self.ok + DT if self.up <= HOVER and abs(e) < 0.003 and abs(b.speed) < 0.03 else 0.0
                 if self.ok > 0.3:
                     self.sure, self.ok = True, 0.0
                 elif age > 10:

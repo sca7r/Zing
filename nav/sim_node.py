@@ -7,6 +7,7 @@ Truth goes out only on /truth (x, y, yaw, collisions so far, fell) for the check
 """
 
 import collections, math, os, sys, time
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ZING = os.path.join(HERE, "..")
@@ -268,16 +269,19 @@ class Sim:
     def sensors(self, node):
         """Cameras, lidar and what is published."""
         m = self.m
-        self.rgb = mujoco.Renderer(m, H, W)
-        self.dep = mujoco.Renderer(m, H, W)
-        self.dep.enable_depth_rendering()
-        self.dep.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
+        # Drawing takes half of the computing time, and a picture is only due 60 to 100 ms later: a thread of its own draws while the physics goes on.
+        # A graphics context belongs to one thread, so that thread makes the renderers too.
+        self.painter, self.grain = ThreadPoolExecutor(1), np.random.default_rng(self.rng.integers(1 << 32))
+        self.rgb, *deep = self.painter.submit(
+            lambda: [mujoco.Renderer(m, *size) for size in ((H, W), (H, W), (H, W), (W, H))]
+        ).result()  # the rear camera lies on its side
+        self.eyes = dict(zip(("front", "front_R", "rear"), deep))
+        for e in deep:
+            e.enable_depth_rendering()
+            e.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
         self.opt = mujoco.MjvOption()
         self.opt.flags[mujoco.mjtVisFlag.mjVIS_RANGEFINDER] = 0
         self.f = H / 2 / math.tan(math.radians(FOVY / 2))
-        self.lying = mujoco.Renderer(m, W, H)
-        self.lying.enable_depth_rendering()
-        self.lying.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0  # the rear camera lies on its side
         az, el = np.meshgrid(np.radians(np.arange(0, 360, 2)), np.radians(np.linspace(-7, 52, 20)))
         self.rays = np.stack([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], -1).reshape(
             -1, 3
@@ -328,13 +332,13 @@ class Sim:
     def on_cmd(self, c):
         self.cmd, self.cmd_t = (c.linear.x, c.angular.z), self.d.time
 
-    def now(self):
-        t = self.d.time
+    def now(self, t=None):
+        t = self.d.time if t is None else t
         s = int(t)
         return dict(sec=s, nanosec=int((t - s) * 1e9))
 
-    def head(self, h, frame):
-        h.stamp.sec, h.stamp.nanosec = self.now().values()
+    def head(self, h, frame, t=None):
+        h.stamp.sec, h.stamp.nanosec = self.now(t).values()
         h.frame_id = frame
 
     def frame(self, a, b, p, q):
@@ -346,18 +350,15 @@ class Sim:
         r.w, r.x, r.y, r.z = map(float, q)
         return t
 
-    def send(self, topic, msg):  # camera data arrives late, with the time of the picture on it
-        self.queue.append((self.d.time + self.delay, topic, msg))
-
-    def cloud(self, topic, frame, pts):
+    def cloud(self, frame, pts, t=None):
         c = PointCloud2()
-        self.head(c.header, frame)
+        self.head(c.header, frame, t)
         c.height, c.width, c.point_step = 1, len(pts), 12
         c.row_step = 12 * len(pts)
         c.is_dense = True
         c.fields = [PointField(name=n, offset=4 * i, datatype=PointField.FLOAT32, count=1) for i, n in enumerate("xyz")]
         c.data = pts.astype(np.float32).tobytes()
-        self.p[topic].publish(c) if topic == "lidar" else self.send(topic, c)
+        return c
 
     def control(self):  # 100 Hz
         v, w = self.cmd if self.d.time - self.cmd_t < 0.5 else (0.0, 0.0)
@@ -375,7 +376,7 @@ class Sim:
         fx, fy = self.wheel_odometry(yr)
         c, s = math.cos(self.odo[2]), math.sin(self.odo[2])
         self.odo += [(fx * c - fy * s) * DT, (fx * s + fy * c) * DT, yr * DT]
-        touch = any(self.crash(c) for c in self.d.contact[: self.d.ncon])
+        touch = any(self.crash(c) for c in self.contacts())
         self.hits += touch and not self.touch
         self.touch = touch
 
@@ -436,6 +437,9 @@ class Sim:
         u, v = np.meshgrid((np.arange(W) - (W - 1) / 2) / self.f, (np.arange(H) - (H - 1) / 2) / self.f)
         p = np.stack([u * z, v * z, z], -1) @ (robot.cam_axes(cam) @ np.diag([1.0, -1, -1])).T + robot.CAMS[cam][0]
         return np.where((p[..., 0] < 0.95) & (abs(p[..., 1]) < 0.32), 0, z)
+
+    def contacts(self):
+        return self.d.contact[: self.d.ncon]
 
     def crash(self, c):  # the robot against anything but wheels on the floor
         a, b = (
@@ -502,48 +506,61 @@ class Sim:
         ok = (g >= 0) & (r > 0.1) & ~self.shadow
         ok[ok] &= ~self.robot[self.m.geom_bodyid[g[ok]]]
         r = r + self.rng.normal(0, 0.015, n)
-        self.cloud(
-            "lidar", "lidar", self.rays[ok] * r[ok, None]
+        self.p["lidar"].publish(
+            self.cloud("lidar", self.rays[ok] * r[ok, None])
         )  # the robot's own shape is masked out, as in the real driver
 
     def look(self):  # 5 Hz
-        self.delay = self.rng.uniform(
+        """Takes the pictures: what is where is noted now, the painter draws it, and show() publishes it when it is due."""
+        delay = self.rng.uniform(
             0.06, 0.10
         )  # ASSUMED: 40 ms in the camera (maker, Gemini 335Le) + USB + driver; measure on the real one
         self.turn = not getattr(
             self, "turn", True
         )  # the rear camera every second time: it only guards the slow steps back
-        for topic, cam in (("front", "cam_front"), ("front_R", "cam_front_R"), ("rear", "cam_rear"))[: 2 + self.turn]:
-            eye, uv = (self.lying, self.uv_lying) if topic == "rear" else (self.dep, self.uv)
-            eye.update_scene(self.d, self.pre + cam, self.opt)
-            z = eye.render().astype(np.float32)
+        cams = (("front", "cam_front"), ("front_R", "cam_front_R"), ("rear", "cam_rear"))[: 2 + self.turn]
+        for topic, cam in cams:
+            self.eyes[topic].update_scene(self.d, self.pre + cam, self.opt)
+        self.rgb.update_scene(self.d, self.pre + "cam_front", self.opt)
+        self.queue.append((self.d.time + delay, self.painter.submit(self.draw, self.d.time, cams)))
+
+    def show(self):
+        """Publishes the pictures that are due by now, with the time they were taken on them."""
+        while self.queue and self.queue[0][0] <= self.d.time:
+            for key, msg in self.queue.popleft()[1].result():
+                self.p[key].publish(msg)
+
+    def draw(self, t, cams):
+        out = []
+        for topic, cam in cams:
+            z = self.eyes[topic].render().astype(np.float32)
             sky = z > 8
-            z += self.rng.normal(size=z.shape) * z**2 * robot.NOISE / (self.f * 848 / H * 0.05)
+            z += self.grain.normal(size=z.shape) * z**2 * robot.NOISE / (self.f * 848 / H * 0.05)
             z = self.hide_ming(np.where((z > 0.3) & (z < 6) & ~sky, z, 0), cam)  # stereo noise as in nav/small_hall.py
             # sky: the noise grows with distance squared, so without this mask a pixel of open sky (400 m) now and then landed 1 m ahead: a ghost obstacle
-            u, v, ray = uv
+            u, v, ray = self.uv_lying if topic == "rear" else self.uv
             k = z[v, u]
             near = (k > 0) & (k < 3)
-            self.cloud(topic, cam, ray[near] * k[near, None])
+            out.append((topic, self.cloud(cam, ray[near] * k[near, None], t)))
             if topic == "front":
-                self.rgb.update_scene(self.d, self.pre + cam, self.opt)
                 for key, a, enc in (
                     ("rgb", (self.rgb.render() @ [0.299, 0.587, 0.114]).astype(np.uint8), "mono8"),
                     ("depth", (z * 1000).astype(np.uint16), "16UC1"),
                 ):
                     i = Image()
-                    self.head(i.header, cam)
+                    self.head(i.header, cam, t)
                     i.height, i.width, i.encoding, i.step = H, W, enc, a.nbytes // H
                     i.data = a.tobytes()
-                    self.send(key, i)
+                    out.append((key, i))
                 c = CameraInfo()
-                self.head(c.header, cam)
+                self.head(c.header, cam, t)
                 c.height, c.width, c.distortion_model, c.d = H, W, "plumb_bob", [0.0] * 5
                 f, cx, cy = self.f, (W - 1) / 2, (H - 1) / 2
                 c.k = [f, 0.0, cx, 0.0, f, cy, 0.0, 0.0, 1.0]
                 c.r = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
                 c.p = [f, 0.0, cx, 0.0, 0.0, f, cy, 0.0, 0.0, 0.0, 1.0, 0.0]
-                self.send("info", c)
+                out.append(("info", c))
+        return out
 
     def run(self):
         t0, i = time.time(), 0
@@ -561,9 +578,7 @@ class Sim:
                 self.scan()
             if i % 100 == 0:
                 self.look()
-            while self.queue and self.queue[0][0] <= self.d.time:
-                _, k, msg = self.queue.popleft()
-                self.p[k].publish(msg)
+            self.show()
             if REC and i % 20 == 0:
                 self.log.append(
                     (

@@ -43,6 +43,19 @@ def steps(p, flat=False):
     return (e, at(np.nonzero((many > 0) & ~ndimage.binary_dilation(edge, iterations=2)))) if flat else e
 
 
+def lasting(p, edge):
+    """The edges worth remembering: not those at the foot of something taller than 12 cm. The obstacle layer sees that by itself and forgets it
+    when it moves on. The wheels of the other robot and people's feet stayed here as edges, and then no way led to places that were free."""
+    cell = lambda q: np.floor((q[:, :2] + 2 * REACH) / C).astype(int)
+    tall = p[(p[:, 2] > 0.12) & (p[:, 2] < 1.2) & (np.hypot(p[:, 0], p[:, 1]) < REACH + 0.3)]
+    if not len(edge) or not len(tall):
+        return edge
+    foot = np.zeros((int(4 * REACH / C) + 1,) * 2, bool)
+    foot[tuple(cell(tall).T)] = True
+    foot = ndimage.binary_dilation(foot, iterations=4)  # 20 cm: wheels and feet stick out from under the body
+    return edge[~foot[tuple(cell(edge).T)]]
+
+
 class Memory:
     """Edges in map coordinates. Two sightings make an edge, ten more sightings of flat floor than of the edge remove it.
     Each belongs to the SLAM keyframe that was the newest when it was seen, and moves with it when the map is corrected."""
@@ -125,7 +138,15 @@ def check():
     side, drop = abs(s[:, 1]) < 0.08, abs(s[:, 0] - 1.2) < 0.08
     assert side.sum() > 10 and drop.sum() > 10 and (side | drop).all(), s
     assert len(steps(np.stack([x, y, 0 * z + 0.14 * x], -1).reshape(-1, 3))) == 0
-    e, f = steps(np.stack([x, y, z], -1).reshape(-1, 3), True)
+    floor = np.stack([x, y, z], -1).reshape(-1, 3)
+    e, f = steps(floor, True)
+    assert len(lasting(floor, e)) == len(e), "ramp and drop are remembered"
+    flat, h = np.stack([x, y, 0 * z], -1).reshape(-1, 3), np.arange(0, 0.6, 0.01)
+    leg = np.concatenate([np.stack([0 * h + 1.0, 0 * h + g, h], -1) for g in np.arange(-0.05, 0.05, 0.01)])
+    seen = np.concatenate([flat, leg])
+    assert len(steps(seen)) and not len(lasting(seen, steps(seen))), "a leg on flat floor: seen, but not remembered"
+    curb = np.concatenate([flat, leg * [1, 1, 0.1]])
+    assert len(steps(curb)) and len(lasting(curb, steps(curb))) == len(steps(curb)), "6 cm high: the lidar misses it"
     M = Memory()
     M.add(e, f)
     assert not len(M.points())
@@ -221,7 +242,7 @@ def main():
         a = 2 * math.atan2(t.rotation.z, t.rotation.w)
         Rz = np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
         f = f[np.hypot(f[:, 0], f[:, 1]) > 0.4]
-        M.add(*(q[:, :2] @ Rz + [t.translation.x, t.translation.y] for q in (e, f)))
+        M.add(*(q[:, :2] @ Rz + [t.translation.x, t.translation.y] for q in (lasting(p, e), f)))
 
     n.create_subscription(
         MapGraph,

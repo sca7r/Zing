@@ -73,9 +73,10 @@ class Check:
 
     def taken(self, x, y):
         """Something the navigation won't drive on is closer than half the robot's width: nobody can stand there.
-        Judged only within the lidar's marking range: from farther away the map may still hold a person who has long gone."""
+        Judged only from within 1 m: a mark left by somebody who has long gone stays in the map until the cameras see the floor there, and
+        in the recordings that took until 1.2 m. From farther away the robot gave up goals that were free."""
         p = self.where()
-        if not p or math.hypot(p[0] - x, p[1] - y) > 4:
+        if not p or math.hypot(p[0] - x, p[1] - y) > 1:
             return False
         k = self.nav.getGlobalCostmap()
         q = k.metadata
