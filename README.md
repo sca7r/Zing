@@ -10,6 +10,17 @@ Its sister robot [Ming](https://github.com/sca7r/ming) has the same body. When a
 
 The robot is designed in FreeCAD and runs in the MuJoCo simulator. It has not been built yet.
 
+## Who is steering?
+
+Nobody. Zing works it out alone:
+
+- **Where am I?** It compares its map with what its cameras, laser scanner, sense of balance and wheels report. The simulator knows the exact answer, but keeps it to itself.
+- **Which way?** It plans its own route and drives around people and around Ming. Nobody warns it about the people.
+- **Which box?** It and Ming tell each other by radio how long they would need. The faster one goes. No meetings.
+- **Will it hold?** It knows the moves for balancing and gripping, but physics decides how it ends. It can fall over or drop the box, and then the recording starts again.
+
+In the demo, only the people, the belt and the list of boxes follow a script. So there it's the humans who do as they are told.
+
 ## The robot
 
 | | |
