@@ -85,7 +85,7 @@ def build(arm, ming):
 
 
 class People:
-    """Workers who walk to random places at 0.7 to 1.2 m/s, stand there a moment and go on. They go round racks. With a robot or somebody else in front they stop, and after 1.5 s they turn round and walk back: standing still, three of them once locked a robot into an aisle for good. The robot is told nothing: it has to see them."""
+    """Workers who walk to random places at 0.7 to 1.2 m/s, stand there a moment and go on. They go round racks. With a robot or somebody else in front they stop, and after 1.5 s they turn round and walk their round the other way: standing still, three of them once locked a robot into an aisle for good. The robot is told nothing: it has to see them."""
 
     N, known = int(os.environ.get("PEOPLE", 0)), []
 
@@ -155,15 +155,18 @@ class People:
             if n > 0.05:
                 p["yaw"] += math.remainder(math.atan2(ahead[1], ahead[0]) - p["yaw"], math.tau) * min(1, 5 * dt)
             near = any(
-                np.hypot(*(r - at)) < d and (r - at) @ ahead > 0
-                for d, them in ((0.9, robots), (0.8, [o["at"] for o in self.P if o is not p and "at" in o]))
+                np.hypot(*(r - at)) < d and (r - at) @ ahead > c * n * np.hypot(*(r - at))
+                for d, c, them in (  # c: a robot counts anywhere in front, a colleague only within 60 degrees: side by side, two held each other for good
+                    (0.9, 0, robots),
+                    (0.8, 0.5, [o["at"] for o in self.P if o is not p and "at" in o]),
+                )
                 for r in them
             )
             if p["way"] > 0 and i >= len(q) - 1 or p["way"] < 0 and p["s"] <= 0:
                 p["wait"] += dt
                 if p["wait"] > rest:
-                    p.update(leg=(p["leg"] + 1) % len(p["legs"]), s=0.0) if p["way"] > 0 else None
-                    p.update(wait=0.0, way=1)
+                    leg = (p["leg"] + p["way"]) % len(p["legs"])
+                    p.update(leg=leg, wait=0.0, s=0.0 if p["way"] > 0 else 0.05 * (len(p["legs"][leg][0]) - 1))
             elif near:
                 p["held"] += dt
                 if p["held"] > 1.5:
