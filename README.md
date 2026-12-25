@@ -6,7 +6,10 @@ Its sister robot [Ming](https://github.com/sca7r/ming) has the same body. When a
 
 **[See them at work in your browser](https://sca7r.github.io/mingle/)**
 
-<img src="out/zing_iso.png" alt="Zing with its arms stretched forward" width="420">
+<p align="center">
+  <img src="out/zing.webp" alt="Zing on its two wheels, holding a box between its arms" width="49%">
+  <img src="out/zing_back.webp" alt="Zing from behind" width="49%">
+</p>
 
 The robot is designed in FreeCAD and runs in the MuJoCo simulator. It has not been built yet.
 
